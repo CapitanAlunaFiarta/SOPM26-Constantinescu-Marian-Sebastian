@@ -2,6 +2,10 @@
 
 Aplicație de rezervare bilete pentru Cinema NIII7 (Corpul N, Universitatea Transilvania Brașov), construită cu Vite, React 18 și React Router 6. Datele (bilete, încasări, locuri ocupate, temă) se păstrează în `localStorage`, nu există server.
 
+## Aplicația mobilă
+
+În folderul [`mobile/`](mobile/README.md) este aplicația Expo / React Native: notificări programate, adăugare în calendarul telefonului, salvare bilet în galerie și scanner QR cu validare offline.
+
 ## Pornire
 
 ```bash

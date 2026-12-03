@@ -1,5 +1,5 @@
 import os from "node:os";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 
 function findLanIp() {
@@ -26,6 +26,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
+    exclude: [...configDefaults.exclude, "mobile/**"],
     setupFiles: "./src/test/setup.js"
   }
 });

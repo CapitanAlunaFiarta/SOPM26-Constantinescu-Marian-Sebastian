@@ -1,0 +1,68 @@
+{
+  "expo": {
+    "name": "Cinema NIII7",
+    "slug": "cinema-niii7",
+    "scheme": "niii7",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0b0b12"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "ro.unitbv.cinemaniii7"
+    },
+    "android": {
+      "package": "ro.unitbv.cinemaniii7",
+      "adaptiveIcon": {
+        "backgroundColor": "#0b0b12",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "READ_CALENDAR",
+        "WRITE_CALENDAR",
+        "POST_NOTIFICATIONS"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-notifications",
+        {
+          "color": "#ff7a00",
+          "defaultChannel": "reminders"
+        }
+      ],
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Cinema NIII7 adaugă filmele rezervate în calendarul tău."
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "savePhotosPermission": "Cinema NIII7 salvează biletul ca imagine în galerie.",
+          "photosPermission": "Cinema NIII7 salvează biletul ca imagine în galerie.",
+          "granularPermissions": [
+            "photo"
+          ]
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Camera este folosită pentru a scana codurile QR ale biletelor.",
+          "recordAudioAndroid": false,
+          "microphonePermission": false
+        }
+      ]
+    ]
+  }
+}

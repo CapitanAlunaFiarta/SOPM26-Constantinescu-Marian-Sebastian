@@ -1,0 +1,23 @@
+import React, { useState } from "react";
+import { Image, Text, View } from "react-native";
+import { useApp } from "../context/AppContext";
+
+export default function Poster({ movie, style }) {
+  const { colors } = useApp();
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <View style={[{ backgroundColor: colors.border, alignItems: "center", justifyContent: "center" }, style]}>
+        <Text style={{ fontSize: 28 }}>🎬</Text>
+      </View>
+    );
+  }
+  return (
+    <Image
+      source={{ uri: movie.poster }}
+      style={style}
+      onError={() => setFailed(true)}
+      accessibilityLabel={`Afiș ${movie.title}`}
+    />
+  );
+}

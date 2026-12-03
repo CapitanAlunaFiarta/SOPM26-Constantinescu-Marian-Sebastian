@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { Text } from "../../components/T";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useApp } from "../../context/AppContext";
 import { MOVIES_DATA, SNACKS_PRICES } from "../../lib/movies";
@@ -8,7 +10,8 @@ import { EMPTY_SNACKS, SNACK_ITEMS, computeSnacksTotal, describeSnacks } from ".
 import { MAX_SEATS_PER_ORDER, buildTicketQrValue, createTicketId, mergeSeatLists } from "../../lib/tickets";
 import { createRemoteTicket, fetchSlotSeats, serverTicketToLocal } from "../../lib/backend";
 import { scheduleTicketReminder } from "../../lib/reminders";
-import { Button, Card, Chip } from "../../components/ui";
+import { Button, Card, Chip, SectionTitle, Tag } from "../../components/ui";
+import { FONTS } from "../../theme";
 import Poster from "../../components/Poster";
 import SeatMap from "../../components/SeatMap";
 import PaymentModal from "../../components/PaymentModal";
@@ -150,69 +153,76 @@ function MovieBooking({ movie }) {
   }
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 16 }}>
-      <View style={{ flexDirection: "row", gap: 12, marginBottom: 12 }}>
-        <Poster movie={movie} style={{ width: 110, height: 165, borderRadius: 12 }} />
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: colors.text, fontSize: 20, fontWeight: "800" }}>{movie.title}</Text>
-          <Text style={{ color: colors.accent, fontWeight: "700", marginTop: 4 }}>
-            {movie.format} • {movie.genre} • ⭐ {movie.rating}
+    <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+      <View>
+        <Poster movie={movie} style={{ width: "100%", height: 400 }} />
+        <LinearGradient
+          colors={["transparent", colors.bg]}
+          style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 220 }}
+        />
+        <View style={{ position: "absolute", left: 16, right: 16, bottom: 12 }}>
+          <View style={{ flexDirection: "row", gap: 8, marginBottom: 8 }}>
+            <Tag label={`${movie.format} EXPERIENCE`} color={colors.accent} textColor="#000000" filled />
+            <Tag label={movie.genre} color={colors.blue} />
+            <Tag label={`★ ${movie.rating} / 10`} color={colors.gold} />
+          </View>
+          <Text style={{ color: colors.text, fontFamily: FONTS.heading, fontSize: 34, lineHeight: 38, textTransform: "uppercase" }}>
+            {movie.title}
           </Text>
-          <Text style={{ color: colors.muted, marginTop: 8 }}>{movie.desc}</Text>
         </View>
       </View>
 
-      <Text style={{ color: colors.text, fontWeight: "700", marginBottom: 8 }}>Data</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
-        {dates.map((d) => (
-          <Chip key={d} label={d} selected={d === date} onPress={() => changeSlot(setDate)(d)} />
-        ))}
-      </ScrollView>
+      <View style={{ padding: 16 }}>
+        <Text style={{ color: colors.muted, lineHeight: 21, marginBottom: 18 }}>{movie.desc}</Text>
 
-      <Text style={{ color: colors.text, fontWeight: "700", marginBottom: 8 }}>Ora</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 16 }}>
-        {movie.times.map((t) => (
-          <Chip key={t} label={t} selected={t === time} onPress={() => changeSlot(setTime)(t)} />
-        ))}
-      </ScrollView>
+        <SectionTitle>Alege proiecția</SectionTitle>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+          {dates.map((d) => (
+            <Chip key={d} label={d} selected={d === date} onPress={() => changeSlot(setDate)(d)} />
+          ))}
+        </ScrollView>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 20 }}>
+          {movie.times.map((t) => (
+            <Chip key={t} label={t} selected={t === time} onPress={() => changeSlot(setTime)(t)} />
+          ))}
+        </ScrollView>
 
-      <Card>
-        <SeatMap format={movie.format} occupiedSeats={occupied} selectedIds={selectedIds} onToggleSeat={toggleSeat} />
-        <Text style={{ color: colors.muted, marginTop: 10, fontSize: 12 }}>
-          Standard • Premium (mov) • VIP Ultra (auriu) • gri închis = ocupat
-        </Text>
-        {notice ? <Text style={{ color: colors.bad, marginTop: 8 }}>{notice}</Text> : null}
-      </Card>
+        <Card>
+          <SectionTitle>Selectare locuri</SectionTitle>
+          <SeatMap format={movie.format} occupiedSeats={occupied} selectedIds={selectedIds} onToggleSeat={toggleSeat} />
+          {notice ? <Text style={{ color: colors.bad, marginTop: 12, fontWeight: "700" }}>{notice}</Text> : null}
+        </Card>
 
-      <Card>
-        <Text style={{ color: colors.text, fontWeight: "800", marginBottom: 8 }}>Cinema Bar</Text>
-        {SNACK_ITEMS.map((item) => (
-          <View key={item.key} style={{ flexDirection: "row", alignItems: "center", marginBottom: 8 }}>
-            <Text style={{ flex: 1, color: colors.text }}>
-              {item.emoji} {item.title} ({SNACKS_PRICES[item.key]} RON)
-            </Text>
-            <Button title="−" kind="outline" onPress={() => changeSnack(item.key, -1)} />
-            <Text style={{ color: colors.text, width: 32, textAlign: "center", fontWeight: "700" }}>{snacks[item.key]}</Text>
-            <Button title="+" kind="outline" onPress={() => changeSnack(item.key, 1)} />
-          </View>
-        ))}
-      </Card>
+        <Card>
+          <SectionTitle>Cinema Bar</SectionTitle>
+          {SNACK_ITEMS.map((item) => (
+            <View key={item.key} style={{ flexDirection: "row", alignItems: "center", marginBottom: 12 }}>
+              <Text style={{ fontSize: 26, marginRight: 10 }}>{item.emoji}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: colors.text, fontWeight: "700", fontSize: 13 }}>{item.title}</Text>
+                <Text style={{ color: colors.muted, fontSize: 12 }}>{SNACKS_PRICES[item.key]} RON</Text>
+              </View>
+              <Stepper label="−" onPress={() => changeSnack(item.key, -1)} />
+              <Text style={{ color: colors.text, width: 30, textAlign: "center", fontFamily: FONTS.heading, fontSize: 18 }}>{snacks[item.key]}</Text>
+              <Stepper label="+" onPress={() => changeSnack(item.key, 1)} />
+            </View>
+          ))}
+        </Card>
 
-      <Card>
-        <Text style={{ color: colors.text }}>
-          Locuri: {selectedIds.length > 0 ? selectedIds.join(", ") : "—"}
-        </Text>
-        <Text style={{ color: colors.text, marginTop: 4 }}>Bilete: {ticketsTotal} RON • Snacks: {snacksTotal} RON</Text>
-        <Text style={{ color: colors.text, fontSize: 18, fontWeight: "800", marginVertical: 8 }}>
-          Total: {ticketsTotal + snacksTotal} RON
-        </Text>
-        <Button
-          testID="go-pay"
-          title="Continuă la plată"
-          disabled={selected.length === 0}
-          onPress={() => setPayOpen(true)}
-        />
-      </Card>
+        <Card style={{ borderColor: colors.accent }}>
+          <Text style={{ color: colors.muted, fontSize: 12, letterSpacing: 1 }}>LOCURI ALESE</Text>
+          <Text style={{ color: colors.text, fontWeight: "700", marginTop: 2 }}>
+            {selectedIds.length > 0 ? selectedIds.join(", ") : "—"}
+          </Text>
+          <Text style={{ color: colors.muted, marginTop: 10, fontSize: 13 }}>
+            Bilete: {ticketsTotal} RON • Snacks: {snacksTotal} RON
+          </Text>
+          <Text style={{ color: colors.accent, fontFamily: FONTS.heading, fontSize: 32, marginVertical: 8 }}>
+            {ticketsTotal + snacksTotal} RON
+          </Text>
+          <Button testID="go-pay" title="Continuă la plată" disabled={selected.length === 0} onPress={() => setPayOpen(true)} />
+        </Card>
+      </View>
 
       <PaymentModal
         visible={payOpen}
@@ -222,5 +232,19 @@ function MovieBooking({ movie }) {
         onConfirm={confirmPayment}
       />
     </ScrollView>
+  );
+}
+
+function Stepper({ label, onPress }) {
+  const { colors } = useApp();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label === "+" ? "Mărește cantitatea" : "Scade cantitatea"}
+      onPress={onPress}
+      style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: colors.accent, alignItems: "center", justifyContent: "center" }}
+    >
+      <Text style={{ color: colors.accent, fontSize: 18, fontWeight: "800" }}>{label}</Text>
+    </Pressable>
   );
 }

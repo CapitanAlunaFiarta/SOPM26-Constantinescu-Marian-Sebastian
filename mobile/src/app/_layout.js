@@ -1,29 +1,52 @@
 import React from "react";
+import { View } from "react-native";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { LinearGradient } from "expo-linear-gradient";
+import { useFonts } from "expo-font";
+import { Oswald_500Medium } from "@expo-google-fonts/oswald/500Medium";
+import { Oswald_700Bold } from "@expo-google-fonts/oswald/700Bold";
+import { Montserrat_500Medium } from "@expo-google-fonts/montserrat/500Medium";
+import { Montserrat_700Bold } from "@expo-google-fonts/montserrat/700Bold";
+import { Montserrat_800ExtraBold } from "@expo-google-fonts/montserrat/800ExtraBold";
 import { AppProvider, useApp } from "../context/AppContext";
 import { configureNotifications } from "../lib/reminders";
+import { FONTS } from "../theme";
 
 configureNotifications();
 
 function Shell() {
   const { ready, colors } = useApp();
-  if (!ready) return null;
+  const [fontsLoaded, fontError] = useFonts({
+    [FONTS.headingMd]: Oswald_500Medium,
+    [FONTS.heading]: Oswald_700Bold,
+    [FONTS.body]: Montserrat_500Medium,
+    [FONTS.bodyBold]: Montserrat_700Bold,
+    [FONTS.black]: Montserrat_800ExtraBold
+  });
+  if (!ready || !(fontsLoaded || fontError)) return null;
   return (
-    <>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <StatusBar style={colors.mode === "dark" ? "light" : "dark"} />
+      <LinearGradient
+        pointerEvents="none"
+        colors={[colors.backdrop, "transparent"]}
+        style={{ position: "absolute", top: 0, left: 0, right: 0, height: 380 }}
+      />
       <Stack
         screenOptions={{
-          headerStyle: { backgroundColor: colors.card },
+          headerStyle: { backgroundColor: colors.bg },
+          headerShadowVisible: false,
           headerTintColor: colors.text,
-          contentStyle: { backgroundColor: colors.bg }
+          headerTitleStyle: { fontFamily: FONTS.heading, letterSpacing: 2 },
+          contentStyle: { backgroundColor: "transparent" }
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="film/[id]" options={{ title: "Rezervare" }} />
-        <Stack.Screen name="bilet/[id]" options={{ title: "Biletul tău" }} />
+        <Stack.Screen name="film/[id]" options={{ title: "REZERVARE" }} />
+        <Stack.Screen name="bilet/[id]" options={{ title: "BILETUL TĂU" }} />
       </Stack>
-    </>
+    </View>
   );
 }
 

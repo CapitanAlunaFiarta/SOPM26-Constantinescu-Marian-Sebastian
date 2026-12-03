@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { Image, Text, View } from "react-native";
+import { Image, View } from "react-native";
+import { Text } from "./T";
 import { useApp } from "../context/AppContext";
 
 export default function Poster({ movie, style }) {

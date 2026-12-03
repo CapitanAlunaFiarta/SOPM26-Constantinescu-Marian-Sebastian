@@ -1,9 +1,11 @@
 import React, { useState } from "react";
-import { Alert, FlatList, Pressable, Text, TextInput, View } from "react-native";
+import { Alert, FlatList, Pressable, TextInput, View } from "react-native";
+import { Text } from "../../components/T";
 import { useRouter } from "expo-router";
 import { useApp } from "../../context/AppContext";
 import { fetchRemoteTicket, serverTicketToLocal } from "../../lib/backend";
 import { Button, Card, StatusNote } from "../../components/ui";
+import { FONTS } from "../../theme";
 
 export default function MyTicketsScreen() {
   const { tickets, colors, removeTicket, addTicketFromServer } = useApp();
@@ -45,7 +47,7 @@ export default function MyTicketsScreen() {
       contentContainerStyle={{ padding: 16, flexGrow: 1 }}
       ListHeaderComponent={
         <Card>
-          <Text style={{ color: colors.text, fontWeight: "800", marginBottom: 8 }}>Adaugă un bilet cumpărat pe alt dispozitiv</Text>
+          <Text style={{ color: colors.text, fontFamily: FONTS.heading, fontSize: 17, letterSpacing: 1, marginBottom: 8, textTransform: "uppercase" }}>Adaugă un bilet cumpărat pe alt dispozitiv</Text>
           <TextInput
             testID="import-code"
             value={code}
@@ -54,7 +56,7 @@ export default function MyTicketsScreen() {
             placeholderTextColor={colors.muted}
             autoCapitalize="characters"
             autoCorrect={false}
-            style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12, color: colors.text, backgroundColor: colors.bg }}
+            style={{ borderWidth: 1, borderColor: colors.chipBorder, borderRadius: 8, padding: 13, color: colors.text, backgroundColor: colors.elevated, fontFamily: FONTS.body }}
           />
           <View style={{ marginTop: 10 }}>
             <Button testID="import-submit" title={busy ? "Se caută..." : "Adaugă"} onPress={importByCode} disabled={busy} />
@@ -63,21 +65,24 @@ export default function MyTicketsScreen() {
         </Card>
       }
       ListEmptyComponent={
-        <Text style={{ color: colors.muted, textAlign: "center", marginTop: 40 }}>
-          Nu ai niciun bilet încă. Alege un film din Program.
-        </Text>
+        <View style={{ alignItems: "center", marginTop: 40 }}>
+          <Text style={{ fontSize: 48 }}>🎟️</Text>
+          <Text style={{ color: colors.muted, textAlign: "center", marginTop: 8 }}>
+            Nu ai niciun bilet încă. Alege un film din Program.
+          </Text>
+        </View>
       }
       renderItem={({ item }) => (
-        <Card>
+        <Card style={{ borderLeftWidth: 4, borderLeftColor: colors.accent }}>
           <Pressable accessibilityRole="button" onPress={() => router.push(`/bilet/${item.id}`)}>
-            <Text style={{ color: colors.text, fontSize: 17, fontWeight: "800" }}>{item.movieTitle}</Text>
-            <Text style={{ color: colors.accent, marginTop: 2 }}>{item.format} • {item.date} • {item.time}</Text>
+            <Text style={{ color: colors.text, fontSize: 22, fontFamily: FONTS.heading, textTransform: "uppercase" }}>{item.movieTitle}</Text>
+            <Text style={{ color: colors.accent, marginTop: 2, fontWeight: "700" }}>{item.format} • {item.date} • {item.time}</Text>
             <Text style={{ color: colors.muted, marginTop: 4 }}>Locuri: {item.seats}</Text>
             <Text style={{ color: colors.muted, marginTop: 2 }}>{item.id}</Text>
           </Pressable>
-          <View style={{ marginTop: 10, flexDirection: "row", gap: 10 }}>
-            <Button title="Deschide" onPress={() => router.push(`/bilet/${item.id}`)} />
-            <Button title="Șterge" kind="danger" onPress={() => confirmDelete(item)} />
+          <View style={{ marginTop: 12, flexDirection: "row", gap: 10 }}>
+            <View style={{ flex: 1 }}><Button title="Deschide" onPress={() => router.push(`/bilet/${item.id}`)} /></View>
+            <View style={{ flex: 1 }}><Button title="Șterge" kind="danger" onPress={() => confirmDelete(item)} /></View>
           </View>
         </Card>
       )}

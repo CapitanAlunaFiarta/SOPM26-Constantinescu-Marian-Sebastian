@@ -2,23 +2,11 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { generateOccupiedSeats, mergeSeatLists } from "../lib/tickets";
 import { cancelTicketReminder, scheduleTicketReminder } from "../lib/reminders";
 import { loadJson, saveJson } from "../lib/storage";
+import { PALETTES } from "../theme";
 
 const TICKETS_KEY = "cinema_tickets";
 const SLOTS_KEY = "cinema_occupied_slots";
 const THEME_KEY = "cinema_theme";
-
-export const PALETTES = {
-  dark: {
-    mode: "dark", bg: "#0b0b12", card: "#161622", border: "#2a2a3d", text: "#f4f4f8",
-    muted: "#9a9ab0", accent: "#ff7a00", onAccent: "#ffffff", ok: "#22c55e", bad: "#ef4444",
-    seatFree: "#3b3b55", seatPremium: "#6d4aff", seatVip: "#d4a017", seatBusy: "#1f1f2b", seatSelected: "#ff7a00"
-  },
-  light: {
-    mode: "light", bg: "#f5f5f9", card: "#ffffff", border: "#dcdce8", text: "#14141f",
-    muted: "#5c5c72", accent: "#e56a00", onAccent: "#ffffff", ok: "#15803d", bad: "#b91c1c",
-    seatFree: "#c9c9dd", seatPremium: "#8b6cff", seatVip: "#e0b000", seatBusy: "#e9e9f0", seatSelected: "#e56a00"
-  }
-};
 
 const isTicketList = (v) =>
   Array.isArray(v) && v.every((t) => t && typeof t.id === "string" && typeof t.movieTitle === "string");

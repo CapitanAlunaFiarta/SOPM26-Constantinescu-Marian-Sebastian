@@ -86,6 +86,11 @@ export default function TicketScreen() {
   return (
     <ScrollView contentContainerStyle={{ padding: 16 }}>
       <TicketCard ref={cardRef} ticket={ticket} />
+      {ticket.synced === false ? (
+        <Text style={{ color: colors.bad, marginTop: 10 }}>
+          Biletul a fost cumpărat fără internet și e salvat doar pe acest telefon: nu apare pe server și nu poate fi validat la intrare.
+        </Text>
+      ) : null}
 
       <Card style={{ marginTop: 16 }}>
         <Text style={{ color: colors.text, fontWeight: "800", marginBottom: 8 }}>Memento</Text>

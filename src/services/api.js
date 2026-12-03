@@ -171,7 +171,7 @@ export function resolveQrOrigin({ publicUrl = "", location, lanIp = "" }) {
   return origin;
 }
 
-export function buildQrValidationUrl({ ticketId, movieTitle, date, time, seats, format }) {
+export function buildQrValidationUrl({ ticketId, movieTitle, date, time, seats, format, sig }) {
   const origin = resolveQrOrigin({
     publicUrl: API_CONFIG.PUBLIC_URL,
     location: window.location,
@@ -185,7 +185,7 @@ export function buildQrValidationUrl({ ticketId, movieTitle, date, time, seats, 
     locuri: seats,
     format
   };
-  const params = new URLSearchParams({ ...fields, sig: signTicketFields(fields) });
+  const params = new URLSearchParams({ ...fields, sig: sig || signTicketFields(fields) });
   const validateUrl = `${origin}/validare?${params.toString()}`;
   return {
     validateUrl,

@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { generateOccupiedSeats, mergeSeatLists } from "../lib/tickets";
-import { cancelTicketReminder } from "../lib/reminders";
+import { cancelTicketReminder, scheduleTicketReminder } from "../lib/reminders";
 import { loadJson, saveJson } from "../lib/storage";
 
 const TICKETS_KEY = "cinema_tickets";
@@ -76,6 +76,17 @@ export function AppProvider({ children }) {
     setTickets((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
   }, []);
 
+  const addTicketFromServer = useCallback(
+    async (ticket) => {
+      if (tickets.some((t) => t.id === ticket.id)) return false;
+      setTickets((prev) => (prev.some((t) => t.id === ticket.id) ? prev : [ticket, ...prev]));
+      const reminder = await scheduleTicketReminder(ticket);
+      setTickets((prev) => prev.map((t) => (t.id === ticket.id ? { ...t, reminder } : t)));
+      return true;
+    },
+    [tickets]
+  );
+
   const removeTicket = useCallback(
     (id) => {
       const target = tickets.find((t) => t.id === id);
@@ -90,9 +101,9 @@ export function AppProvider({ children }) {
   const value = useMemo(
     () => ({
       ready, tickets, colors: PALETTES[themeName], toggleTheme,
-      getOccupiedForSlot, recordBooking, updateTicket, removeTicket
+      getOccupiedForSlot, recordBooking, updateTicket, removeTicket, addTicketFromServer
     }),
-    [ready, tickets, themeName, toggleTheme, getOccupiedForSlot, recordBooking, updateTicket, removeTicket]
+    [ready, tickets, themeName, toggleTheme, getOccupiedForSlot, recordBooking, updateTicket, removeTicket, addTicketFromServer]
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

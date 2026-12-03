@@ -79,8 +79,14 @@ export function signTicketFields(fields) {
 const QR_PREFIX = "niii7://validare?";
 const FIELD_KEYS = ["id", "film", "data", "ora", "locuri", "format"];
 
-export function buildTicketQrValue(fields) {
-  const withSig = { ...fields, sig: signTicketFields(fields) };
+const SERVER_SIG_RE = /^[0-9a-f]{24}$/;
+
+export function isServerSig(sig) {
+  return SERVER_SIG_RE.test(String(sig ?? ""));
+}
+
+export function buildTicketQrValue(fields, sig = signTicketFields(fields)) {
+  const withSig = { ...fields, sig };
   return (
     QR_PREFIX +
     Object.entries(withSig)

@@ -26,6 +26,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
+    env: { VITE_BACKEND_URL: "" },
     exclude: [...configDefaults.exclude, "mobile/**"],
     setupFiles: "./src/test/setup.js"
   }

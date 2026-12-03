@@ -8,7 +8,8 @@ import {
   sendTicketEmail
 } from "../services/api";
 import { getSeatMeta } from "../utils/validation";
-import { createTicketId, MAX_SEATS_PER_ORDER } from "../utils/tickets";
+import { createTicketId, mergeSeatLists, MAX_SEATS_PER_ORDER } from "../utils/tickets";
+import { createRemoteTicket, fetchSlotSeats } from "../services/backend";
 import SeatMap from "../components/SeatMap";
 import SnacksModal from "../components/SnacksModal";
 import PaymentModal from "../components/PaymentModal";
@@ -94,7 +95,19 @@ function MovieBooking({ movie }) {
   const screenLabel = screenLabelOverride || SCREEN_LABELS[bookingFormat] || SCREEN_LABELS.VIP;
 
   const slotKey = `${movie.id}_${bookingFormat}_${bookingDate}_${bookingTime}`;
-  const occupiedSeats = getOccupiedForSlot(slotKey);
+  const [remoteSeats, setRemoteSeats] = useState([]);
+  const occupiedSeats = mergeSeatLists(getOccupiedForSlot(slotKey), remoteSeats);
+
+  useEffect(() => {
+    let stale = false;
+    setRemoteSeats([]);
+    fetchSlotSeats(slotKey).then((seats) => {
+      if (!stale) setRemoteSeats(seats);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [slotKey]);
 
   function resetSelection() {
     setSelectedSeats([]);
@@ -199,8 +212,33 @@ function MovieBooking({ movie }) {
     if (snacks.soda > 0) snacksArr.push(`${snacks.soda}x Suc`);
     const snacksText = snacksArr.length > 0 ? `Snacks: ${snacksArr.join(", ")}` : "Fără snacks-uri";
 
-    const ticketId = createTicketId();
+    const remote = await createRemoteTicket({
+      movieTitle: movie.title,
+      format: bookingFormat,
+      date: bookingDate,
+      time: bookingTime,
+      seats: seatIds,
+      snacksText,
+      price: finalTotal,
+      email,
+      slotKey
+    });
+    if (remote.status === "conflict") {
+      setSelectedSeats((prev) => prev.filter((s) => !remote.seats.includes(s.id)));
+      setRemoteSeats((prev) => mergeSeatLists(prev, remote.seats));
+      setIsPaymentOpen(false);
+      setSeatNotice(`Locurile ${remote.seats.join(", ")} au fost luate între timp. Alege alte locuri.`);
+      return;
+    }
+    if (remote.status === "error") {
+      setIsPaymentOpen(false);
+      setSeatNotice("Serverul nu a putut finaliza comanda. Încearcă din nou.");
+      return;
+    }
+
+    const ticketId = remote.status === "created" ? remote.ticket.id : createTicketId();
     const { qrUrl } = buildQrValidationUrl({
+      sig: remote.status === "created" ? remote.ticket.sig : undefined,
       ticketId,
       movieTitle: movie.title,
       date: bookingDate,

@@ -8,6 +8,7 @@ import { saveViewToGallery } from "../lib/gallery";
 import { scheduleTicketReminder, sendTestNotification } from "../lib/reminders";
 import ScannerScreen from "../app/(tabs)/scanner";
 import TicketScreen from "../app/bilet/[id]";
+import MyTicketsScreen from "../app/(tabs)/bilete";
 import MovieScreen from "../app/film/[id]";
 
 jest.mock("@react-native-async-storage/async-storage", () =>
@@ -71,7 +72,40 @@ beforeEach(async () => {
   jest.clearAllMocks();
   global.__routeId = "NIII7-TEST-AAAAA";
   global.__router = { push: jest.fn(), replace: jest.fn() };
+  global.fetch = jest.fn(async () => {
+    throw new Error("offline");
+  });
 });
+
+function jsonResponse(status, body) {
+  return { ok: status >= 200 && status < 300, status, json: async () => body };
+}
+
+const SERVER_SIG = "0123456789abcdef01234567";
+const serverTicket = {
+  id: "NIII7-SERVERTEST",
+  movieTitle: "Interstellar",
+  format: "IMAX",
+  date: "Vineri, 4 Decembrie 2026",
+  time: "12:00",
+  seats: "R4L6, R4L7",
+  snacksText: "Fără snacks-uri",
+  price: 120,
+  createdAt: "2026-12-03T08:00:00.000Z",
+  usedAt: null
+};
+
+async function fillPaymentAndPay() {
+  await fireEvent.press(await screen.findByTestId("seat-R4L6"));
+  await fireEvent.press(screen.getByTestId("seat-R4L7"));
+  await fireEvent.press(screen.getByTestId("go-pay"));
+  await fireEvent.changeText(screen.getByTestId("pay-email"), "student@unitbv.ro");
+  await fireEvent.changeText(screen.getByTestId("pay-cardName"), "Ion Popescu");
+  await fireEvent.changeText(screen.getByTestId("pay-cardNumber"), "4242424242424242");
+  await fireEvent.changeText(screen.getByTestId("pay-cardExpiry"), "1299");
+  await fireEvent.changeText(screen.getByTestId("pay-cardCvv"), "123");
+  await fireEvent.press(screen.getByTestId("pay-submit"));
+}
 
 async function renderInApp(ui) {
   await render(<AppProvider>{ui}</AppProvider>);
@@ -141,6 +175,7 @@ test("rezervarea completă creează biletul, îl salvează și programează meme
   const created = scheduleTicketReminder.mock.calls[0][0];
   expect(created).toMatchObject({ movieTitle: "Interstellar", seats: "R4L6, R4L7", email: "student@unitbv.ro" });
   expect(created.qrValue).toContain("sig=");
+  expect(created.synced).toBe(false);
   await waitFor(async () => {
     const stored = JSON.parse(await AsyncStorage.getItem("cinema_tickets"));
     expect(stored.map((t) => t.id)).toContain(created.id);
@@ -157,4 +192,66 @@ test("plata cu date invalide nu creează bilet", async () => {
   await fireEvent.press(screen.getByTestId("pay-submit"));
   expect(await screen.findByText("Introdu o adresă de email validă.")).toBeTruthy();
   expect(global.__router.replace).not.toHaveBeenCalled();
+});
+
+test("cumpărarea cu server folosește id-ul și semnătura primite de la server", async () => {
+  global.__routeId = "2";
+  global.fetch = jest.fn(async (url, opts) => {
+    if (String(url).includes("/slot")) return jsonResponse(200, { seats: [] });
+    if (opts?.method === "POST") return jsonResponse(201, { ticket: { ...serverTicket, sig: SERVER_SIG } });
+    throw new Error("unexpected");
+  });
+  await renderInApp(<MovieScreen />);
+  await fillPaymentAndPay();
+
+  await waitFor(() => expect(global.__router.replace).toHaveBeenCalledWith("/bilet/NIII7-SERVERTEST"), { timeout: 4000 });
+  const post = global.fetch.mock.calls.find(([, o]) => o?.method === "POST");
+  expect(JSON.parse(post[1].body)).toMatchObject({
+    movieTitle: "Interstellar", seats: ["R4L6", "R4L7"], email: "student@unitbv.ro", format: "IMAX"
+  });
+  await waitFor(() => expect(scheduleTicketReminder).toHaveBeenCalledTimes(1));
+  const created = scheduleTicketReminder.mock.calls[0][0];
+  expect(created.qrValue).toContain(`sig=${SERVER_SIG}`);
+  expect(created.synced).toBe(true);
+});
+
+test("locurile luate între timp pe server blochează comanda", async () => {
+  global.__routeId = "2";
+  global.fetch = jest.fn(async (url, opts) => {
+    if (String(url).includes("/slot")) return jsonResponse(200, { seats: [] });
+    if (opts?.method === "POST") return jsonResponse(409, { error: "seats_taken", seats: ["R4L7"] });
+    throw new Error("unexpected");
+  });
+  await renderInApp(<MovieScreen />);
+  await fillPaymentAndPay();
+
+  expect(await screen.findByText(/Locurile R4L7 au fost luate între timp/, {}, { timeout: 4000 })).toBeTruthy();
+  expect(global.__router.replace).not.toHaveBeenCalled();
+  expect(scheduleTicketReminder).not.toHaveBeenCalled();
+});
+
+test("locurile ocupate pe server apar blocate pe hartă", async () => {
+  global.__routeId = "2";
+  global.fetch = jest.fn(async () => jsonResponse(200, { seats: ["R4L6"] }));
+  await renderInApp(<MovieScreen />);
+  await waitFor(() => expect(screen.getByTestId("seat-R4L6").props.accessibilityState.disabled).toBe(true));
+});
+
+test("un bilet cumpărat pe alt dispozitiv se adaugă după cod", async () => {
+  global.fetch = jest.fn(async (url) => {
+    if (String(url).includes("/tickets/NIII7-SERVERTEST")) return jsonResponse(200, { ticket: { ...serverTicket, sig: SERVER_SIG } });
+    return jsonResponse(404, { error: "not_found" });
+  });
+  await renderInApp(<MyTicketsScreen />);
+  await fireEvent.changeText(await screen.findByTestId("import-code"), " niii7-servertest ");
+  await fireEvent.press(screen.getByTestId("import-submit"));
+  expect(await screen.findByText("Biletul a fost adăugat.")).toBeTruthy();
+  await waitFor(async () => {
+    const stored = JSON.parse(await AsyncStorage.getItem("cinema_tickets"));
+    expect(stored.map((t) => t.id)).toContain("NIII7-SERVERTEST");
+  });
+
+  await fireEvent.changeText(screen.getByTestId("import-code"), "NIII7-NOPE");
+  await fireEvent.press(screen.getByTestId("import-submit"));
+  expect(await screen.findByText("Nu există niciun bilet cu acest cod.")).toBeTruthy();
 });

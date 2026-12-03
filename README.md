@@ -2,6 +2,10 @@
 
 Aplicație de rezervare bilete pentru Cinema NIII7 (Corpul N, Universitatea Transilvania Brașov), construită cu Vite, React 18 și React Router 6. Datele (bilete, încasări, locuri ocupate, temă) se păstrează în `localStorage`, nu există server.
 
+## Backend comun
+
+Biletele, locurile ocupate și validarea de la intrare trec printr-un API Supabase ([`backend/`](backend/README.md)), folosit de site și de aplicația mobilă. Dacă serverul nu răspunde, site-ul continuă local, ca înainte.
+
 ## Aplicația mobilă
 
 În folderul [`mobile/`](mobile/README.md) este aplicația Expo / React Native: notificări programate, adăugare în calendarul telefonului, salvare bilet în galerie și scanner QR cu validare offline.
@@ -44,7 +48,7 @@ Copiază `.env.example` în `.env.local`. Aplicația funcționează și fără e
 
 ## Limitări cunoscute
 
-- Semnătura QR este o sumă de control calculată în browser: protejează împotriva modificării accidentale a link-ului, nu este securitate reală. Pentru producție semnătura trebuie generată și verificată pe server.
+- Cu serverul activ, biletele sunt semnate și verificate pe server (HMAC). Fără server (sau fără internet la cumpărare) site-ul revine la o sumă de control calculată în browser, care nu este securitate reală.
 - Panoul admin nu are autentificare și plata este doar simulată.
 - Reminderul din browser funcționează doar cât timp pagina rămâne deschisă; `.ics` și Google Calendar sunt varianta sigură.
 - Pentru rutele directe (`/validare`, `/film/1`) serverul de hosting trebuie să redirecționeze către `index.html`.

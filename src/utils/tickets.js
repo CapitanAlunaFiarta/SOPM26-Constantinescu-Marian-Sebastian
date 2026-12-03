@@ -76,6 +76,12 @@ export function signTicketFields(fields) {
   return hashString(`${SIGNATURE_SALT}|${signaturePayload(fields)}`).toString(36);
 }
 
+const SERVER_SIG_RE = /^[0-9a-f]{24}$/;
+
+export function isServerSig(sig) {
+  return SERVER_SIG_RE.test(String(sig ?? ""));
+}
+
 export function verifyTicketParams(searchParams) {
   const fields = {
     id: searchParams.get("id") || "",

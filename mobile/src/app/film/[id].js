@@ -1,11 +1,12 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useApp } from "../../context/AppContext";
 import { MOVIES_DATA, SNACKS_PRICES } from "../../lib/movies";
 import { buildFutureDates } from "../../lib/dates";
 import { EMPTY_SNACKS, SNACK_ITEMS, computeSnacksTotal, describeSnacks } from "../../lib/pricing";
-import { MAX_SEATS_PER_ORDER, buildTicketQrValue, createTicketId } from "../../lib/tickets";
+import { MAX_SEATS_PER_ORDER, buildTicketQrValue, createTicketId, mergeSeatLists } from "../../lib/tickets";
+import { createRemoteTicket, fetchSlotSeats, serverTicketToLocal } from "../../lib/backend";
 import { scheduleTicketReminder } from "../../lib/reminders";
 import { Button, Card, Chip } from "../../components/ui";
 import Poster from "../../components/Poster";
@@ -35,8 +36,21 @@ function MovieBooking({ movie }) {
   const [notice, setNotice] = useState("");
   const [payOpen, setPayOpen] = useState(false);
 
+  const [remoteSeats, setRemoteSeats] = useState([]);
+
   const slotKey = `${movie.id}_${movie.format}_${date}_${time}`;
-  const occupied = getOccupiedForSlot(slotKey);
+  const occupied = mergeSeatLists(getOccupiedForSlot(slotKey), remoteSeats);
+
+  useEffect(() => {
+    let stale = false;
+    setRemoteSeats([]);
+    fetchSlotSeats(slotKey).then((seats) => {
+      if (!stale) setRemoteSeats(seats);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [slotKey]);
   const selectedIds = selected.map((s) => s.id);
   const ticketsTotal = selected.reduce((sum, s) => sum + s.price, 0);
   const snacksTotal = computeSnacksTotal(snacks);
@@ -75,24 +89,56 @@ function MovieBooking({ movie }) {
     }
 
     const seats = selectedIds.join(", ");
-    const id = createTicketId();
-    const qrValue = buildTicketQrValue({
-      id, film: movie.title, data: date, ora: time, locuri: seats, format: movie.format
-    });
-    const ticket = {
-      id,
+    const snacksText = describeSnacks(snacks);
+    const remote = await createRemoteTicket({
       movieTitle: movie.title,
       format: movie.format,
       date,
       time,
-      seats,
-      snacksText: describeSnacks(snacks),
-      qrValue,
+      seats: selectedIds,
+      snacksText,
       price: finalTotal,
       email,
-      createdAt: new Date().toISOString(),
-      reminder: null
-    };
+      slotKey
+    });
+
+    if (remote.status === "conflict") {
+      setSelected((prev) => prev.filter((s) => !remote.seats.includes(s.id)));
+      setRemoteSeats((prev) => mergeSeatLists(prev, remote.seats));
+      setPayOpen(false);
+      setNotice(`Locurile ${remote.seats.join(", ")} au fost luate între timp. Alege alte locuri.`);
+      return;
+    }
+    if (remote.status === "error") {
+      setPayOpen(false);
+      setNotice("Serverul nu a putut finaliza comanda. Încearcă din nou.");
+      return;
+    }
+
+    let ticket;
+    if (remote.status === "created") {
+      ticket = serverTicketToLocal(remote.ticket, remote.ticket.sig, { email, snacksText });
+    } else {
+      const id = createTicketId();
+      ticket = {
+        id,
+        movieTitle: movie.title,
+        format: movie.format,
+        date,
+        time,
+        seats,
+        snacksText,
+        qrValue: buildTicketQrValue({
+          id, film: movie.title, data: date, ora: time, locuri: seats, format: movie.format
+        }),
+        price: finalTotal,
+        email,
+        createdAt: new Date().toISOString(),
+        reminder: null,
+        synced: false
+      };
+    }
+    const id = ticket.id;
     recordBooking(ticket, slotKey, selectedIds);
     setPayOpen(false);
     setSelected([]);

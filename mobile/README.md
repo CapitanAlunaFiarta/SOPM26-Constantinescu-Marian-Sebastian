@@ -22,7 +22,9 @@ Teste: `npm test`.
 | Notificare cu o oră înainte | După cumpărare, biletul programează o notificare locală la ora filmului minus 1 h. Este gestionată de sistemul de operare, deci ajunge și cu aplicația închisă. Dacă filmul începe în mai puțin de o oră, notificarea vine în 5 secunde; dacă a început deja, nu se programează nimic. Butonul „Trimite o notificare de test” o arată fără să aștepți. |
 | Adăugare în calendarul telefonului | Creează direct evenimentul (titlu, loc, durată 2 h 30, note cu locurile) cu alarmă cu o oră înainte. Dacă nu există un calendar scriibil sau permisiunea e refuzată, deschide ecranul de adăugare al sistemului. |
 | Salvare bilet în galerie | Capturează cardul biletului (cu QR) ca imagine PNG și o salvează în galeria telefonului. |
-| Scanner de bilete | Camera citește codul QR și arată **BILET VALID** sau **BILET INVALID** cu motivul. Verificarea se face local, fără internet și fără adresa IP a calculatorului. Acceptă și linkurile `.../validare?...` generate de versiunea web. |
+| Scanner de bilete | Camera citește codul QR și întreabă serverul: **BILET VALID**, **BILET DEJA FOLOSIT** sau **BILET INVALID**, cu motivul. Nu depinde de adresa IP a calculatorului. Acceptă și linkurile `.../validare?...` generate de site. Biletele vechi, cu sumă de control locală, se verifică fără server. |
+| Mod personal la intrare | Pornești „Mod personal la intrare” în scanner și introduci PIN-ul de 6 cifre: fiecare scanare valabilă marchează biletul ca folosit, iar a doua scanare a aceluiași bilet arată „DEJA FOLOSIT”. PIN-ul se schimbă din baza de date (vezi `backend/README.md`). |
+| Bilete comune între dispozitive | Biletele și locurile ocupate sunt pe server (Supabase). Un bilet cumpărat pe PC se adaugă pe telefon din „Biletele mele” cu codul biletului (sau din scanner, butonul „Adaugă la biletele mele”). Locurile luate de alții apar blocate în harta de locuri. |
 
 Permisiunile (notificări, calendar, galerie, cameră) se cer abia când folosești funcția respectivă.
 
@@ -37,7 +39,7 @@ Permisiunile (notificări, calendar, galerie, cameră) se cer abia când folose�
 
 - Verificat doar prin teste automate și prin generarea bundle-urilor Android și iOS. Nu a fost încercat pe un telefon fizic: dacă ceva nu arată sau nu se comportă bine în Expo Go, spune-mi exact ce.
 - Pe Android, Expo Go poate limita accesul la galerie și la notificări. Dacă se întâmplă, o aplicație instalabilă (`npx eas-cli build --profile development --platform android`) rezolvă problema.
-- Semnătura QR este o sumă de control cu sare, calculată pe client: prinde modificările accidentale, nu oprește un atacator hotărât. Securitatea reală cere un server care semnează biletele.
-- Biletele sunt păstrate doar pe telefon (AsyncStorage); nu se sincronizează cu versiunea web.
-- Scannerul nu marchează biletele ca folosite, deci același cod valid poate fi scanat de mai multe ori.
+- Biletele noi sunt semnate pe server (HMAC). Fără internet la cumpărare, biletul se emite local, rămâne doar pe telefon și nu poate fi validat la intrare (aplicația îl marchează clar).
+- Adresa serverului vine din `EXPO_PUBLIC_BACKEND_URL` (implicit proiectul Supabase al acestui repo).
+- Nu există conturi: oricine are codul unui bilet îl poate adăuga la lista lui.
 - Plata este simulată. Trailerele și paginile IMAX / 4DX / VIP / admin nu sunt în aplicația mobilă.

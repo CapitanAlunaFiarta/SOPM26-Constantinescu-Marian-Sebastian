@@ -1,11 +1,12 @@
 import React, { useRef, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
+import { Text } from "../../components/T";
 import { useLocalSearchParams } from "expo-router";
 import { useApp } from "../../context/AppContext";
 import { addTicketToCalendar } from "../../lib/calendar";
 import { saveViewToGallery } from "../../lib/gallery";
 import { scheduleTicketReminder, sendTestNotification } from "../../lib/reminders";
-import { Button, Card, StatusNote } from "../../components/ui";
+import { Button, Card, SectionTitle, StatusNote } from "../../components/ui";
 import TicketCard from "../../components/TicketCard";
 
 function describeReminder(reminder) {
@@ -84,7 +85,7 @@ export default function TicketScreen() {
   }
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 16 }}>
+    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
       <TicketCard ref={cardRef} ticket={ticket} />
       {ticket.synced === false ? (
         <Text style={{ color: colors.bad, marginTop: 10 }}>
@@ -93,7 +94,7 @@ export default function TicketScreen() {
       ) : null}
 
       <Card style={{ marginTop: 16 }}>
-        <Text style={{ color: colors.text, fontWeight: "800", marginBottom: 8 }}>Memento</Text>
+        <SectionTitle>Memento</SectionTitle>
         <StatusNote note={reminderNote} />
         <View style={{ marginTop: 10, gap: 8 }}>
           {canRetryReminder ? <Button title="Programează din nou" onPress={retryReminder} /> : null}

@@ -1,9 +1,11 @@
 import React, { useRef, useState } from "react";
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, Text, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Platform, ScrollView, TextInput, View } from "react-native";
+import { Text } from "./T";
 import { useApp } from "../context/AppContext";
 import { computeDiscount, isKnownPromo } from "../lib/pricing";
 import { validatePaymentForm } from "../lib/validation";
 import { Button } from "./ui";
+import { FONTS } from "../theme";
 
 const EMPTY_FORM = { email: "", cardName: "", cardNumber: "", cardExpiry: "", cardCvv: "" };
 
@@ -68,8 +70,8 @@ export default function PaymentModal({ visible, ticketsTotal, snacksTotal, onClo
   }
 
   const inputStyle = {
-    borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12,
-    color: colors.text, backgroundColor: colors.bg, marginTop: 10
+    borderWidth: 1, borderColor: colors.chipBorder, borderRadius: 8, padding: 13,
+    color: colors.text, backgroundColor: colors.elevated, marginTop: 10, fontFamily: FONTS.body
   };
   const field = (key, placeholder, extra = {}) => (
     <View>
@@ -95,10 +97,10 @@ export default function PaymentModal({ visible, ticketsTotal, snacksTotal, onClo
       >
         <ScrollView
           keyboardShouldPersistTaps="handled"
-          style={{ backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: "90%" }}
+          style={{ backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: "90%", borderTopWidth: 2, borderTopColor: colors.accent }}
           contentContainerStyle={{ padding: 18 }}
         >
-          <Text style={{ color: colors.text, fontSize: 20, fontWeight: "800" }}>Plată securizată (simulată)</Text>
+          <Text style={{ color: colors.text, fontSize: 24, fontFamily: FONTS.heading, letterSpacing: 1.5, textTransform: "uppercase" }}>Plată securizată (simulată)</Text>
           {field("email", "Email", { props: { keyboardType: "email-address" } })}
           {field("cardName", "Nume titular card", { props: { autoCapitalize: "words" } })}
           {field("cardNumber", "Număr card (16 cifre)", {
@@ -133,7 +135,7 @@ export default function PaymentModal({ visible, ticketsTotal, snacksTotal, onClo
           </View>
           {promoNote ? <Text style={{ color: promoNote.ok ? colors.ok : colors.bad, marginTop: 6 }}>{promoNote.text}</Text> : null}
 
-          <Text style={{ color: colors.text, fontSize: 18, fontWeight: "800", marginVertical: 14 }}>
+          <Text style={{ color: colors.accent, fontSize: 26, fontFamily: FONTS.heading, marginVertical: 14 }}>
             Total: {finalTotal.toFixed(2)} RON
           </Text>
           <Button testID="pay-submit" title={busy ? "Se procesează..." : "Plătește"} onPress={submit} disabled={busy} />

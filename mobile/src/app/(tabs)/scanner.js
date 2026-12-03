@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Linking, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Text } from "../../components/T";
 import { useFocusEffect } from "expo-router";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useApp } from "../../context/AppContext";
@@ -7,6 +8,7 @@ import { serverTicketToLocal } from "../../lib/backend";
 import { evaluateScan } from "../../lib/scan";
 import { loadJson, saveJson } from "../../lib/storage";
 import { Button, Card, StatusNote } from "../../components/ui";
+import { FONTS } from "../../theme";
 
 const PIN_KEY = "cinema_staff_pin";
 
@@ -135,17 +137,35 @@ export default function ScannerScreen() {
       </View>
 
       {!result ? (
+        <View style={styles.frameWrap} pointerEvents="none">
+          <View style={styles.frame}>
+            {["tl", "tr", "bl", "br"].map((c) => (
+              <View
+                key={c}
+                style={[
+                  styles.corner,
+                  { borderColor: colors.accent },
+                  c[0] === "t" ? { top: -2, borderTopWidth: 4 } : { bottom: -2, borderBottomWidth: 4 },
+                  c[1] === "l" ? { left: -2, borderLeftWidth: 4 } : { right: -2, borderRightWidth: 4 }
+                ]}
+              />
+            ))}
+          </View>
+        </View>
+      ) : null}
+
+      {!result ? (
         <View style={styles.hint} pointerEvents="none">
           <Text style={styles.hintText}>Îndreaptă camera spre codul QR al biletului</Text>
         </View>
       ) : (
         <View style={styles.sheet}>
-          <Card style={{ borderColor: verdict ? (verdict.tone === "ok" ? colors.ok : colors.bad) : colors.border, borderWidth: 2 }}>
+          <Card style={{ borderColor: verdict ? (verdict.tone === "ok" ? colors.ok : colors.bad) : colors.border, borderWidth: 2, backgroundColor: colors.card, shadowColor: verdict?.tone === "ok" ? colors.ok : colors.bad, shadowOpacity: 0.6, shadowRadius: 20 }}>
             {showing ? (
               <>
                 <Text
                   testID="scan-verdict"
-                  style={{ color: verdict.tone === "ok" ? colors.ok : colors.bad, fontSize: 22, fontWeight: "900" }}
+                  style={{ color: verdict.tone === "ok" ? colors.ok : colors.bad, fontSize: 26, fontFamily: FONTS.heading, letterSpacing: 1 }}
                 >
                   {verdict.icon}
                 </Text>
@@ -156,7 +176,7 @@ export default function ScannerScreen() {
                 </Text>
                 {fields && fields.film ? (
                   <View style={{ marginTop: 10 }}>
-                    <Text style={{ color: colors.text, fontWeight: "800", fontSize: 17 }}>{fields.film}</Text>
+                    <Text style={{ color: colors.text, fontFamily: FONTS.heading, fontSize: 22, textTransform: "uppercase" }}>{fields.film}</Text>
                     <Text style={{ color: colors.text }}>{fields.format} • {fields.data} • {fields.ora}</Text>
                     <Text style={{ color: colors.text }}>Locuri: {fields.locuri}</Text>
                     <Text style={{ color: colors.muted, marginTop: 2 }}>{fields.id}</Text>
@@ -182,7 +202,10 @@ export default function ScannerScreen() {
 
 const styles = StyleSheet.create({
   top: { position: "absolute", top: 12, left: 12, right: 12 },
-  pill: { alignSelf: "flex-start", borderRadius: 999, paddingVertical: 8, paddingHorizontal: 14 },
+  pill: { alignSelf: "flex-start", borderRadius: 6, paddingVertical: 8, paddingHorizontal: 14 },
+  frameWrap: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
+  frame: { width: 240, height: 240 },
+  corner: { position: "absolute", width: 36, height: 36 },
   pin: { backgroundColor: "#000000cc", color: "#ffffff", borderRadius: 10, padding: 10 },
   hint: { position: "absolute", bottom: 32, left: 0, right: 0, alignItems: "center" },
   hintText: { color: "#ffffff", backgroundColor: "#000000aa", paddingVertical: 6, paddingHorizontal: 12, borderRadius: 999, marginTop: 6, alignSelf: "flex-start", overflow: "hidden" },

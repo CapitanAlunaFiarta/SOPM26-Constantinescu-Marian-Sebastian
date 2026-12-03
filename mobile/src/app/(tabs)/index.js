@@ -1,13 +1,16 @@
 import React, { useState } from "react";
-import { FlatList, Image, Pressable, ScrollView, Text, View } from "react-native";
+import { FlatList, ScrollView, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
+import { Text } from "../../components/T";
 import { useApp } from "../../context/AppContext";
 import { GENRES, MOVIES_DATA } from "../../lib/movies";
-import { Button, Card, Chip } from "../../components/ui";
-import Poster from "../../components/Poster";
+import { FONTS } from "../../theme";
+import { Chip } from "../../components/ui";
+import MovieCard from "../../components/MovieCard";
 
 export default function ProgramScreen() {
-  const { colors, toggleTheme } = useApp();
+  const { colors } = useApp();
   const router = useRouter();
   const [genre, setGenre] = useState("all");
   const movies = genre === "all" ? MOVIES_DATA : MOVIES_DATA.filter((m) => m.genre === genre);
@@ -16,34 +19,33 @@ export default function ProgramScreen() {
     <FlatList
       data={movies}
       keyExtractor={(m) => String(m.id)}
-      contentContainerStyle={{ padding: 16 }}
+      contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
       ListHeaderComponent={
-        <View style={{ marginBottom: 12 }}>
+        <View style={{ marginBottom: 14 }}>
+          <LinearGradient
+            colors={["rgba(255,102,0,0.28)", "rgba(0,210,255,0.08)"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={{ borderRadius: 16, padding: 20, borderWidth: 1, borderColor: colors.border, marginBottom: 16 }}
+          >
+            <Text style={{ color: colors.blue, fontFamily: FONTS.black, fontSize: 11, letterSpacing: 2 }}>
+              CORPUL N · UNIVERSITATEA TRANSILVANIA
+            </Text>
+            <Text style={{ color: colors.text, fontFamily: FONTS.heading, fontSize: 40, lineHeight: 44, letterSpacing: 2, marginTop: 6 }}>
+              FILMELE <Text style={{ color: colors.accent, fontFamily: FONTS.heading, fontSize: 40 }}>ZILEI</Text>
+            </Text>
+            <Text style={{ color: colors.muted, marginTop: 6, fontSize: 13 }}>
+              Alege proiecția, locurile și intră cu codul QR.
+            </Text>
+          </LinearGradient>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             {GENRES.map((g) => (
               <Chip key={g.id} label={g.label} selected={genre === g.id} onPress={() => setGenre(g.id)} />
             ))}
           </ScrollView>
-          <View style={{ marginTop: 12, alignSelf: "flex-start" }}>
-            <Button title={colors.mode === "dark" ? "☀️ Temă luminoasă" : "🌙 Temă întunecată"} kind="outline" onPress={toggleTheme} />
-          </View>
         </View>
       }
-      renderItem={({ item }) => (
-        <Pressable accessibilityRole="button" testID={`movie-${item.id}`} onPress={() => router.push(`/film/${item.id}`)}>
-          <Card style={{ flexDirection: "row", gap: 12 }}>
-            <Poster movie={item} style={{ width: 90, height: 135, borderRadius: 10 }} />
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: colors.text, fontSize: 17, fontWeight: "800" }}>{item.title}</Text>
-              <Text style={{ color: colors.accent, fontWeight: "700", marginTop: 2 }}>
-                {item.format} • ⭐ {item.rating}
-              </Text>
-              <Text numberOfLines={3} style={{ color: colors.muted, marginTop: 6 }}>{item.desc}</Text>
-              <Text style={{ color: colors.text, marginTop: 6 }}>{item.times.join("  ·  ")}</Text>
-            </View>
-          </Card>
-        </Pressable>
-      )}
+      renderItem={({ item }) => <MovieCard movie={item} onPress={() => router.push(`/film/${item.id}`)} />}
     />
   );
 }

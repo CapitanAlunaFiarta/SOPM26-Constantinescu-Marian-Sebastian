@@ -85,7 +85,10 @@ body.light-mode .section-heading {
 
 body.light-mode .modal input[type="text"], 
 body.light-mode .modal input[type="password"], 
-body.light-mode .modal input[type="email"] {
+body.light-mode .modal input[type="email"],
+body.light-mode .admin-dashboard .input-group input,
+body.light-mode .admin-dashboard .input-group select,
+body.light-mode .server-admin .admin-row input:not([type="checkbox"]) {
     background: #f8f9fa;
     color: #1a1a1a;
     border-color: rgba(0, 0, 0, 0.2);
@@ -324,7 +327,9 @@ body.light-mode .ticket-code { color: #ffffff; }
 .highlight-text { color: var(--cc-orange); font-family: 'Oswald', sans-serif; font-size: 1.6rem; }
 .input-group { margin-bottom: 16px; text-align: left; }
 .input-group label { display: block; margin-bottom: 6px; font-size: 0.85rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase; }
-.modal input[type="text"], .modal input[type="password"], .modal input[type="email"] { width: 100%; padding: 14px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.15); background: #070709; color: white; font-size: 1rem; outline: none; }
+.modal input[type="text"], .modal input[type="password"], .modal input[type="email"],
+.admin-dashboard .input-group input, .admin-dashboard .input-group select, .server-admin .admin-row input:not([type="checkbox"]) { width: 100%; padding: 14px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.15); background: #070709; color: white; font-size: 1rem; outline: none; }
+.server-admin .admin-row input:not([type="checkbox"]) { width: auto; padding: 8px 10px; }
 .modal-buttons { display: flex; gap: 15px; margin-top: 28px; }
 .modal-buttons button { flex: 1; }
 .btn-cancel { background: #25262b; color: #fff; border: 1px solid rgba(255, 255, 255, 0.15); padding: 14px 25px; border-radius: 8px; font-weight: 700; cursor: pointer; }

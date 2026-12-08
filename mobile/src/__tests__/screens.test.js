@@ -10,6 +10,9 @@ import ScannerScreen from "../app/(tabs)/scanner";
 import TicketScreen from "../app/bilet/[id]";
 import MyTicketsScreen from "../app/(tabs)/bilete";
 import MovieScreen from "../app/film/[id]";
+import AccountScreen from "../app/(tabs)/cont";
+jest.mock("expo-web-browser", () => ({ openAuthSessionAsync: jest.fn() }));
+jest.mock("expo-linking", () => ({ createURL: (p) => `exp://test/--/${p}` }));
 
 jest.mock("@react-native-async-storage/async-storage", () =>
   require("@react-native-async-storage/async-storage/jest/async-storage-mock")
@@ -99,7 +102,7 @@ async function fillPaymentAndPay() {
   await fireEvent.press(await screen.findByTestId("seat-R4L6"));
   await fireEvent.press(screen.getByTestId("seat-R4L7"));
   await fireEvent.press(screen.getByTestId("go-pay"));
-  await fireEvent.changeText(screen.getByTestId("pay-email"), "student@unitbv.ro");
+  await fireEvent.changeText(await screen.findByTestId("pay-email"), "student@unitbv.ro");
   await fireEvent.changeText(screen.getByTestId("pay-cardName"), "Ion Popescu");
   await fireEvent.changeText(screen.getByTestId("pay-cardNumber"), "4242424242424242");
   await fireEvent.changeText(screen.getByTestId("pay-cardExpiry"), "1299");
@@ -198,16 +201,17 @@ test("cumpărarea cu server folosește id-ul și semnătura primite de la server
   global.__routeId = "2";
   global.fetch = jest.fn(async (url, opts) => {
     if (String(url).includes("/slot")) return jsonResponse(200, { seats: [] });
-    if (opts?.method === "POST") return jsonResponse(201, { ticket: { ...serverTicket, sig: SERVER_SIG } });
+    if (String(url).endsWith("/holds")) return jsonResponse(201, { holdId: "H-1", expiresAt: new Date(Date.now() + 300000).toISOString() });
+    if (String(url).endsWith("/tickets")) return jsonResponse(201, { ticket: { ...serverTicket, sig: SERVER_SIG } });
     throw new Error("unexpected");
   });
   await renderInApp(<MovieScreen />);
   await fillPaymentAndPay();
 
   await waitFor(() => expect(global.__router.replace).toHaveBeenCalledWith("/bilet/NIII7-SERVERTEST"), { timeout: 4000 });
-  const post = global.fetch.mock.calls.find(([, o]) => o?.method === "POST");
+  const post = global.fetch.mock.calls.find(([u]) => String(u).endsWith("/tickets"));
   expect(JSON.parse(post[1].body)).toMatchObject({
-    movieTitle: "Interstellar", seats: ["R4L6", "R4L7"], email: "student@unitbv.ro", format: "IMAX"
+    movieTitle: "Interstellar", seats: ["R4L6", "R4L7"], email: "student@unitbv.ro", format: "IMAX", holdId: "H-1"
   });
   await waitFor(() => expect(scheduleTicketReminder).toHaveBeenCalledTimes(1));
   const created = scheduleTicketReminder.mock.calls[0][0];
@@ -219,7 +223,9 @@ test("locurile luate între timp pe server blochează comanda", async () => {
   global.__routeId = "2";
   global.fetch = jest.fn(async (url, opts) => {
     if (String(url).includes("/slot")) return jsonResponse(200, { seats: [] });
-    if (opts?.method === "POST") return jsonResponse(409, { error: "seats_taken", seats: ["R4L7"] });
+    if (String(url).endsWith("/holds")) return jsonResponse(201, { holdId: "H-1", expiresAt: new Date(Date.now() + 300000).toISOString() });
+    if (String(url).endsWith("/tickets")) return jsonResponse(409, { error: "seats_taken", seats: ["R4L7"] });
+    if (opts?.method === "DELETE") return jsonResponse(204, {});
     throw new Error("unexpected");
   });
   await renderInApp(<MovieScreen />);
@@ -254,4 +260,63 @@ test("un bilet cumpărat pe alt dispozitiv se adaugă după cod", async () => {
   await fireEvent.changeText(screen.getByTestId("import-code"), "NIII7-NOPE");
   await fireEvent.press(screen.getByTestId("import-submit"));
   expect(await screen.findByText("Nu există niciun bilet cu acest cod.")).toBeTruthy();
+});
+
+test("locurile rezervate de altcineva nu deschid plata, iar rezervarea arată cronometrul", async () => {
+  global.__routeId = "2";
+  let holdCalls = 0;
+  global.fetch = jest.fn(async (url) => {
+    if (String(url).includes("/slot")) return jsonResponse(200, { seats: [] });
+    if (String(url).endsWith("/holds")) {
+      holdCalls += 1;
+      return holdCalls === 1
+        ? jsonResponse(409, { error: "seats_taken", seats: ["R4L7"] })
+        : jsonResponse(201, { holdId: "H-2", expiresAt: new Date(Date.now() + 300000).toISOString() });
+    }
+    throw new Error("unexpected");
+  });
+  await renderInApp(<MovieScreen />);
+  await fireEvent.press(await screen.findByTestId("seat-R4L6"));
+  await fireEvent.press(screen.getByTestId("seat-R4L7"));
+  await fireEvent.press(screen.getByTestId("go-pay"));
+  expect(await screen.findByText(/R4L7 tocmai au fost rezervate de altcineva/)).toBeTruthy();
+  expect(screen.queryByTestId("pay-email")).toBeNull();
+
+  await fireEvent.press(screen.getByTestId("go-pay"));
+  expect(await screen.findByText(/rezervate pentru tine încă [45]:\d\d/)).toBeTruthy();
+});
+
+test("contul: autentificarea salvează sesiunea și aduce biletele din cont", async () => {
+  const session = {
+    accessToken: "tok", refreshToken: "ref", expiresAt: Date.now() + 3600000,
+    user: { id: "u1", email: "ana@unitbv.ro", isAdmin: false }
+  };
+  global.fetch = jest.fn(async (url, opts) => {
+    if (String(url).endsWith("/auth/login")) return jsonResponse(200, { session });
+    if (String(url).endsWith("/me/tickets")) {
+      expect(opts.headers.Authorization).toBe("Bearer tok");
+      return jsonResponse(200, { tickets: [{ ...serverTicket, sig: SERVER_SIG }] });
+    }
+    throw new Error("unexpected");
+  });
+  await renderInApp(<AccountScreen />);
+  await fireEvent.changeText(await screen.findByTestId("auth-email"), "ana@unitbv.ro");
+  await fireEvent.changeText(screen.getByTestId("auth-password"), "parola123");
+  await fireEvent.press(screen.getByTestId("auth-submit"));
+
+  expect(await screen.findByTestId("account-email")).toBeTruthy();
+  await waitFor(async () => {
+    const stored = JSON.parse(await AsyncStorage.getItem("cinema_tickets"));
+    expect(stored.map((t) => t.id)).toContain("NIII7-SERVERTEST");
+    expect(JSON.parse(await AsyncStorage.getItem("cinema_session")).user.email).toBe("ana@unitbv.ro");
+  });
+});
+
+test("contul: parola greșită afișează eroarea", async () => {
+  global.fetch = jest.fn(async () => jsonResponse(401, { error: "bad_credentials" }));
+  await renderInApp(<AccountScreen />);
+  await fireEvent.changeText(await screen.findByTestId("auth-email"), "ana@unitbv.ro");
+  await fireEvent.changeText(screen.getByTestId("auth-password"), "gresit");
+  await fireEvent.press(screen.getByTestId("auth-submit"));
+  expect(await screen.findByText("Email sau parolă greșită.")).toBeTruthy();
 });

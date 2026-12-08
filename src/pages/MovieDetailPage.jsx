@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { SNACKS_PRICES } from "../data/moviesData";
 import { useCinema } from "../context/CinemaContext";
@@ -9,7 +9,7 @@ import {
 } from "../services/api";
 import { getSeatMeta } from "../utils/validation";
 import { createTicketId, mergeSeatLists, MAX_SEATS_PER_ORDER } from "../utils/tickets";
-import { createRemoteTicket, fetchSlotSeats } from "../services/backend";
+import { createHold, createRemoteTicket, fetchSlotSeats, releaseHold, startCheckout } from "../services/backend";
 import SeatMap from "../components/SeatMap";
 import SnacksModal from "../components/SnacksModal";
 import PaymentModal from "../components/PaymentModal";
@@ -64,8 +64,11 @@ function MovieBooking({ movie }) {
     exchangeRates,
     formatPrice,
     getOccupiedForSlot,
-    recordBooking
+    recordBooking,
+    getToken,
+    stripeEnabled
   } = useCinema();
+  const [hold, setHold] = useState(null);
 
   const [bookingFormat, setBookingFormat] = useState(movie.format);
   const [selectedDate, setSelectedDate] = useState("");
@@ -192,13 +195,46 @@ function MovieBooking({ movie }) {
   const displayedTicketsTotal =
     currency === "RON" ? ticketsTotalRon : (ticketsTotalRon * rate).toFixed(2);
 
-  async function handleConfirmPayment({ email, finalTotal }) {
+  function dropSeats(seats, message) {
+    setSelectedSeats((prev) => prev.filter((s) => !seats.includes(s.id)));
+    setRemoteSeats((prev) => mergeSeatLists(prev, seats));
+    setSeatNotice(message);
+  }
+
+  async function openPayment() {
+    setIsSnacksOpen(false);
+    const res = await createHold(slotKey, selectedSeats.map((s) => s.id));
+    if (res.status === "conflict") {
+      dropSeats(res.seats, `Locurile ${res.seats.join(", ")} tocmai au fost rezervate de altcineva. Alege alte locuri.`);
+      return;
+    }
+    if (res.status === "error") {
+      setSeatNotice("Serverul nu a putut rezerva locurile. Încearcă din nou.");
+      return;
+    }
+    setHold(res.status === "ok" ? res : null);
+    setIsPaymentOpen(true);
+  }
+
+  function closePayment() {
+    releaseHold(hold?.holdId);
+    setHold(null);
+    setIsPaymentOpen(false);
+  }
+
+  const expireHold = useCallback(() => {
+    setHold(null);
+    setIsPaymentOpen(false);
+    setSeatNotice("Rezervarea locurilor a expirat (5 minute). Apasă din nou pe plată.");
+  }, []);
+
+  async function handleConfirmPayment({ email, finalTotal, promo = "" }) {
     const seatIds = selectedSeats.map((s) => s.id);
     const currentlyOccupied = getOccupiedForSlot(slotKey);
     const conflicts = seatIds.filter((seat) => currentlyOccupied.includes(seat));
     if (conflicts.length > 0) {
       setSelectedSeats((prev) => prev.filter((s) => !conflicts.includes(s.id)));
-      setIsPaymentOpen(false);
+      closePayment();
       setSeatNotice(
         `Locurile ${conflicts.join(", ")} au fost ocupate între timp. Alege alte locuri.`
       );
@@ -212,26 +248,34 @@ function MovieBooking({ movie }) {
     if (snacks.soda > 0) snacksArr.push(`${snacks.soda}x Suc`);
     const snacksText = snacksArr.length > 0 ? `Snacks: ${snacksArr.join(", ")}` : "Fără snacks-uri";
 
-    const remote = await createRemoteTicket({
+    const payload = {
       movieTitle: movie.title,
       format: bookingFormat,
       date: bookingDate,
       time: bookingTime,
       seats: seatIds,
-      snacksText,
-      price: finalTotal,
+      snacks,
+      promo,
       email,
-      slotKey
-    });
-    if (remote.status === "conflict") {
-      setSelectedSeats((prev) => prev.filter((s) => !remote.seats.includes(s.id)));
-      setRemoteSeats((prev) => mergeSeatLists(prev, remote.seats));
-      setIsPaymentOpen(false);
-      setSeatNotice(`Locurile ${remote.seats.join(", ")} au fost luate între timp. Alege alte locuri.`);
+      slotKey,
+      holdId: hold?.holdId
+    };
+    const token = await getToken();
+    const remote = stripeEnabled && hold
+      ? await startCheckout({ ...payload, returnUrl: `${window.location.origin}/plata` }, token)
+      : await createRemoteTicket(payload, token);
+    if (remote.status === "redirect") {
+      sessionStorage.setItem("niii7_pending_checkout", JSON.stringify({ slotKey, seatIds, email }));
+      window.location.assign(remote.url);
       return;
     }
-    if (remote.status === "error") {
-      setIsPaymentOpen(false);
+    if (remote.status === "conflict") {
+      closePayment();
+      dropSeats(remote.seats, `Locurile ${remote.seats.join(", ")} au fost luate între timp. Alege alte locuri.`);
+      return;
+    }
+    if (remote.status !== "created" && remote.status !== "offline") {
+      closePayment();
       setSeatNotice("Serverul nu a putut finaliza comanda. Încearcă din nou.");
       return;
     }
@@ -257,13 +301,14 @@ function MovieBooking({ movie }) {
       seats: seatsStr,
       snacksText,
       qrUrl,
-      price: finalTotal,
+      price: remote.status === "created" ? remote.ticket.price : finalTotal,
       email,
       createdAt: new Date().toISOString()
     };
 
     recordBooking(ticketObj, slotKey, seatIds);
 
+    setHold(null);
     setIsPaymentOpen(false);
     setConfirmedTicket(ticketObj);
     setSelectedSeats([]);
@@ -465,18 +510,18 @@ function MovieBooking({ movie }) {
         snacks={snacks}
         onChangeSnacks={setSnacks}
         onBack={() => setIsSnacksOpen(false)}
-        onProceed={() => {
-          setIsSnacksOpen(false);
-          setIsPaymentOpen(true);
-        }}
+        onProceed={openPayment}
       />
 
       <PaymentModal
         isOpen={isPaymentOpen}
         ticketsTotal={ticketsTotalRon}
         snacksTotal={snacksTotalRon}
-        onClose={() => setIsPaymentOpen(false)}
+        onClose={closePayment}
         onConfirmPayment={handleConfirmPayment}
+        expiresAt={hold?.expiresAt}
+        onExpire={expireHold}
+        stripe={stripeEnabled && Boolean(hold)}
       />
 
       <TicketSuccessModal

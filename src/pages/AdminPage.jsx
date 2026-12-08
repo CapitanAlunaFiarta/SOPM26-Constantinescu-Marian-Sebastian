@@ -1,10 +1,11 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useCinema } from "../context/CinemaContext";
+import ServerAdminPanel from "../components/ServerAdminPanel";
 
 export default function AdminPage() {
   const navigate = useNavigate();
-  const { tickets, revenue, resetAllData } = useCinema();
+  const { tickets, revenue, resetAllData, session } = useCinema();
   const [confirmingReset, setConfirmingReset] = useState(false);
 
   function handleReset() {
@@ -22,6 +23,19 @@ export default function AdminPage() {
         <h2>
           <i className="fa-solid fa-chart-line" aria-hidden="true" /> PANOU ADMINISTRATOR — CINEMA NIII7
         </h2>
+        {session?.user?.isAdmin ? (
+          <ServerAdminPanel />
+        ) : (
+          <p className="empty-note">
+            Pentru vânzările online și gestionarea filmelor, intră în{" "}
+            <button type="button" className="btn-promo" onClick={() => navigate("/cont")}>
+              cont
+            </button>{" "}
+            cu un utilizator administrator.
+          </p>
+        )}
+
+        <h3 style={{ margin: "24px 0 14px" }}>Comenzi din acest browser</h3>
         <div className="admin-stats">
           <span>ÎNCASĂRI TOTALE ({tickets.length} comenzi):</span>
           <strong>{Number(revenue).toFixed(2)} RON</strong>

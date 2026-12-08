@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Modal, Platform, ScrollView, TextInput, View } from "react-native";
 import { Text } from "./T";
 import { useApp } from "../context/AppContext";
@@ -14,8 +14,26 @@ function formatExpiry(text) {
   return digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits;
 }
 
-export default function PaymentModal({ visible, ticketsTotal, snacksTotal, onClose, onConfirm }) {
+function formatRemaining(ms) {
+  const total = Math.ceil(ms / 1000);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
+
+export default function PaymentModal({ visible, ticketsTotal, snacksTotal, onClose, onConfirm, expiresAt, onExpire, stripe }) {
   const { colors } = useApp();
+  const [now, setNow] = useState(Date.now());
+
+  useEffect(() => {
+    if (!visible || !expiresAt) return undefined;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [visible, expiresAt]);
+
+  const remaining = expiresAt ? Math.max(0, expiresAt - now) : null;
+  useEffect(() => {
+    if (visible && remaining === 0 && !submitting.current) onExpire?.();
+  }, [visible, remaining, onExpire]);
   const [form, setForm] = useState(EMPTY_FORM);
   const [errors, setErrors] = useState({});
   const [promoInput, setPromoInput] = useState("");
@@ -51,14 +69,15 @@ export default function PaymentModal({ visible, ticketsTotal, snacksTotal, onClo
 
   async function submit() {
     if (submitting.current) return;
-    const found = validatePaymentForm(form);
+    const all = validatePaymentForm(form);
+    const found = stripe ? (all.email ? { email: all.email } : {}) : all;
     setErrors(found);
     if (Object.keys(found).length > 0) return;
     submitting.current = true;
     setBusy(true);
     try {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      await onConfirm({ email: form.email.trim(), finalTotal });
+      if (!stripe) await new Promise((resolve) => setTimeout(resolve, 1000));
+      await onConfirm({ email: form.email.trim(), finalTotal, promo });
       setForm(EMPTY_FORM);
       setPromo(null);
       setPromoInput("");
@@ -100,14 +119,26 @@ export default function PaymentModal({ visible, ticketsTotal, snacksTotal, onClo
           style={{ backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: "90%", borderTopWidth: 2, borderTopColor: colors.accent }}
           contentContainerStyle={{ padding: 18 }}
         >
-          <Text style={{ color: colors.text, fontSize: 24, fontFamily: FONTS.heading, letterSpacing: 1.5, textTransform: "uppercase" }}>Plată securizată (simulată)</Text>
+          <Text style={{ color: colors.text, fontSize: 24, fontFamily: FONTS.heading, letterSpacing: 1.5, textTransform: "uppercase" }}>
+            {stripe ? "Plată cu cardul (Stripe)" : "Plată securizată (simulată)"}
+          </Text>
+          {remaining !== null ? (
+            <Text testID="hold-timer" accessibilityLiveRegion="polite" style={{ color: remaining < 60000 ? colors.bad : colors.gold, fontWeight: "700", marginTop: 6 }}>
+              ⏱ Locurile sunt rezervate pentru tine încă {formatRemaining(remaining)}
+            </Text>
+          ) : null}
           {field("email", "Email", { props: { keyboardType: "email-address" } })}
-          {field("cardName", "Nume titular card", { props: { autoCapitalize: "words" } })}
-          {field("cardNumber", "Număr card (16 cifre)", {
+          {stripe ? (
+            <Text style={{ color: colors.muted, marginTop: 10, fontSize: 13 }}>
+              Datele cardului le introduci pe pagina securizată Stripe. Card de test: 4242 4242 4242 4242.
+            </Text>
+          ) : null}
+          {!stripe && field("cardName", "Nume titular card", { props: { autoCapitalize: "words" } })}
+          {!stripe && field("cardNumber", "Număr card (16 cifre)", {
             format: (t) => t.replace(/\D/g, "").slice(0, 16),
             props: { keyboardType: "number-pad" }
           })}
-          <View style={{ flexDirection: "row", gap: 10 }}>
+          {!stripe && <View style={{ flexDirection: "row", gap: 10 }}>
             <View style={{ flex: 1 }}>
               {field("cardExpiry", "LL/AA", { format: formatExpiry, props: { keyboardType: "number-pad" } })}
             </View>
@@ -117,7 +148,7 @@ export default function PaymentModal({ visible, ticketsTotal, snacksTotal, onClo
                 props: { keyboardType: "number-pad", secureTextEntry: true }
               })}
             </View>
-          </View>
+          </View>}
 
           <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
             <TextInput
@@ -138,7 +169,7 @@ export default function PaymentModal({ visible, ticketsTotal, snacksTotal, onClo
           <Text style={{ color: colors.accent, fontSize: 26, fontFamily: FONTS.heading, marginVertical: 14 }}>
             Total: {finalTotal.toFixed(2)} RON
           </Text>
-          <Button testID="pay-submit" title={busy ? "Se procesează..." : "Plătește"} onPress={submit} disabled={busy} />
+          <Button testID="pay-submit" title={busy ? "Se procesează..." : stripe ? "Plătește cu cardul" : "Plătește"} onPress={submit} disabled={busy} />
           <View style={{ height: 10 }} />
           <Button title="Anulează" kind="outline" onPress={close} disabled={busy} />
         </ScrollView>

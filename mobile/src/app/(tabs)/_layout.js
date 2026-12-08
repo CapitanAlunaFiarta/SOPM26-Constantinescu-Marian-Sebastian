@@ -9,7 +9,8 @@ import { FONTS } from "../../theme";
 const TABS = [
   { name: "index", title: "Program", icon: "film-outline" },
   { name: "bilete", title: "Biletele mele", icon: "ticket-outline" },
-  { name: "scanner", title: "Scanner", icon: "qr-code-outline" }
+  { name: "scanner", title: "Scanner", icon: "qr-code-outline" },
+  { name: "cont", title: "Cont", icon: "person-circle-outline" }
 ];
 
 export default function TabsLayout() {

@@ -45,6 +45,8 @@ function Shell() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="film/[id]" options={{ title: "REZERVARE" }} />
         <Stack.Screen name="bilet/[id]" options={{ title: "BILETUL TĂU" }} />
+        <Stack.Screen name="admin" options={{ title: "PANOU ADMIN" }} />
+        <Stack.Screen name="plata" options={{ title: "PLATĂ" }} />
       </Stack>
     </View>
   );

@@ -4,16 +4,16 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { Text } from "../../components/T";
 import { useApp } from "../../context/AppContext";
-import { GENRES, MOVIES_DATA } from "../../lib/movies";
+import { GENRES } from "../../lib/movies";
 import { FONTS } from "../../theme";
 import { Chip } from "../../components/ui";
 import MovieCard from "../../components/MovieCard";
 
 export default function ProgramScreen() {
-  const { colors } = useApp();
+  const { colors, movies: allMovies } = useApp();
   const router = useRouter();
   const [genre, setGenre] = useState("all");
-  const movies = genre === "all" ? MOVIES_DATA : MOVIES_DATA.filter((m) => m.genre === genre);
+  const movies = genre === "all" ? allMovies : allMovies.filter((m) => m.genre === genre);
 
   return (
     <FlatList

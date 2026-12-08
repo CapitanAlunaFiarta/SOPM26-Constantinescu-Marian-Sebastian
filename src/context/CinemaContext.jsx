@@ -15,8 +15,10 @@ import {
   fetchLiveTime,
   fetchBrasovWeather,
   fetchExchangeRates,
-  fetchTmdbMoviesOrFallback
+  fetchTmdbMoviesOrFallback,
+  buildQrValidationUrl
 } from "../services/api";
+import { authRequest, fetchConfig, fetchMovies, fetchMyTickets, refreshSession } from "../services/backend";
 import { generateOccupiedSeats, mergeSeatLists } from "../utils/tickets";
 
 const CinemaContext = createContext(null);
@@ -28,6 +30,29 @@ const isFiniteNumber = (value) => typeof value === "number" && Number.isFinite(v
 const isPlainObject = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 const isTheme = (value) => value === "dark" || value === "light";
+const isSession = (value) =>
+  value === null || (isPlainObject(value) && typeof value.accessToken === "string" && isPlainObject(value.user));
+
+export function serverTicketToWeb(t, extra = {}) {
+  const { qrUrl } = buildQrValidationUrl({
+    sig: t.sig, ticketId: t.id, movieTitle: t.movieTitle, date: t.date, time: t.time, seats: t.seats, format: t.format
+  });
+  return {
+    id: t.id,
+    movie: `${t.movieTitle} [${t.format}]`,
+    movieTitle: t.movieTitle,
+    format: t.format,
+    date: t.date,
+    time: t.time,
+    seats: t.seats,
+    snacksText: t.snacksText,
+    qrUrl,
+    price: t.price,
+    email: "",
+    createdAt: t.createdAt,
+    ...extra
+  };
+}
 
 export function CinemaProvider({ children }) {
   const [theme, setTheme] = useSavedState("cinema_theme", "dark", isTheme);
@@ -47,6 +72,9 @@ export function CinemaProvider({ children }) {
     EMPTY_OCCUPIED,
     isPlainObject
   );
+
+  const [session, setSession] = useSavedState("cinema_session", null, isSession);
+  const [stripeEnabled, setStripeEnabled] = useState(false);
 
   const [isWheelOpen, setIsWheelOpen] = useState(false);
   const [forceVipJackpot, setForceVipJackpot] = useState(false);
@@ -85,11 +113,16 @@ export function CinemaProvider({ children }) {
       .then((rates) => setExchangeRates(rates))
       .catch(() => {});
 
-    fetchTmdbMoviesOrFallback(MOVIES_DATA, signal)
+    fetchMovies()
+      .then((fromServer) => fromServer || fetchTmdbMoviesOrFallback(MOVIES_DATA, signal))
       .then((loaded) => {
         if (!signal.aborted) setMovies(loaded);
       })
       .catch(() => {});
+
+    fetchConfig().then((cfg) => {
+      if (!signal.aborted) setStripeEnabled(Boolean(cfg.stripe));
+    });
 
     return () => controller.abort();
   }, []);
@@ -114,9 +147,60 @@ export function CinemaProvider({ children }) {
     [occupiedBySlot]
   );
 
+  const getToken = useCallback(async () => {
+    if (!session) return null;
+    if (session.expiresAt - 60000 > Date.now()) return session.accessToken;
+    const res = await refreshSession(session.refreshToken);
+    if (res.status === "ok") {
+      setSession(res.session);
+      return res.session.accessToken;
+    }
+    if (res.status === "expired") setSession(null);
+    return null;
+  }, [session, setSession]);
+
+  const authenticate = useCallback(
+    async (kind, email, password) => {
+      const res = await authRequest(kind, email, password);
+      if (res.session) setSession(res.session);
+      return res;
+    },
+    [setSession]
+  );
+
+  const logout = useCallback(() => setSession(null), [setSession]);
+
+  const updateSessionUser = useCallback(
+    (user) => setSession((prev) => (prev ? { ...prev, user } : prev)),
+    [setSession]
+  );
+
+  const reloadMovies = useCallback(async () => {
+    const list = await fetchMovies();
+    if (list) setMovies(list);
+  }, []);
+
+  const syncAccountTickets = useCallback(async () => {
+    const token = await getToken();
+    if (!token) return null;
+    const remote = await fetchMyTickets(token);
+    if (!remote) return null;
+    const missing = remote.filter((r) => !tickets.some((t) => t.id === r.id));
+    setTickets((prev) => [
+      ...missing.filter((r) => !prev.some((t) => t.id === r.id)).map((r) => serverTicketToWeb(r)),
+      ...prev
+    ]);
+    return missing.length;
+  }, [getToken, tickets, setTickets]);
+
+  const sessionUserId = session?.user?.id;
+  useEffect(() => {
+    if (sessionUserId) syncAccountTickets();
+  }, [sessionUserId]);
+
   const recordBooking = useCallback(
     (ticketObj, slotKey, newSeatIds) => {
-      setTickets((prev) => [ticketObj, ...prev]);
+      setTickets((prev) => (prev.some((t) => t.id === ticketObj.id) ? prev : [ticketObj, ...prev]));
       setRevenue((prev) => Number((Number(prev) + Number(ticketObj.price)).toFixed(2)));
       setOccupiedBySlot((prev) => ({
         ...prev,
@@ -162,7 +246,15 @@ export function CinemaProvider({ children }) {
       fxClass,
       triggerFx,
       isZooming,
-      setIsZooming
+      setIsZooming,
+      session,
+      getToken,
+      authenticate,
+      logout,
+      updateSessionUser,
+      syncAccountTickets,
+      reloadMovies,
+      stripeEnabled
     }),
     [
       theme,
@@ -183,7 +275,15 @@ export function CinemaProvider({ children }) {
       forceVipJackpot,
       fxClass,
       triggerFx,
-      isZooming
+      isZooming,
+      session,
+      getToken,
+      authenticate,
+      logout,
+      updateSessionUser,
+      syncAccountTickets,
+      reloadMovies,
+      stripeEnabled
     ]
   );
 

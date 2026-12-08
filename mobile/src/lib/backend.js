@@ -5,7 +5,7 @@ export const BACKEND_URL =
 
 const TIMEOUT_MS = 8000;
 
-async function request(path, { method = "GET", body, headers } = {}) {
+async function request(path, { method = "GET", body, headers, token } = {}) {
   if (!BACKEND_URL) return { offline: true };
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -13,7 +13,7 @@ async function request(path, { method = "GET", body, headers } = {}) {
     const res = await fetch(BACKEND_URL + path, {
       method,
       signal: controller.signal,
-      headers: { "Content-Type": "application/json", ...headers },
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers },
       body: body ? JSON.stringify(body) : undefined
     });
     const data = await res.json().catch(() => ({}));
@@ -57,12 +57,101 @@ export async function fetchSlotSeats(slotKey) {
   return res.ok && Array.isArray(res.data.seats) ? res.data.seats : [];
 }
 
-export async function createRemoteTicket(payload) {
-  const res = await request("/tickets", { method: "POST", body: payload });
+export async function createRemoteTicket(payload, token) {
+  const res = await request("/tickets", { method: "POST", body: payload, token });
   if (res.offline) return { status: "offline" };
   if (res.status === 201) return { status: "created", ticket: res.data.ticket };
   if (res.status === 409) return { status: "conflict", seats: res.data.seats || [] };
+  if (res.status === 402) return { status: "payment_required" };
   return { status: "error" };
+}
+
+export async function fetchConfig() {
+  const res = await request("/config");
+  return res.ok ? res.data : { stripe: false };
+}
+
+export async function fetchMovies() {
+  const res = await request("/movies");
+  return res.ok && Array.isArray(res.data.movies) && res.data.movies.length > 0 ? res.data.movies : null;
+}
+
+export async function createHold(slotKey, seats) {
+  const res = await request("/holds", { method: "POST", body: { slotKey, seats } });
+  if (res.offline) return { status: "offline" };
+  if (res.status === 201) return { status: "ok", holdId: res.data.holdId, expiresAt: Date.parse(res.data.expiresAt) };
+  if (res.status === 409) return { status: "conflict", seats: res.data.seats || [] };
+  return { status: "error" };
+}
+
+export function releaseHold(holdId) {
+  if (holdId) request(`/holds/${encodeURIComponent(holdId)}`, { method: "DELETE" });
+}
+
+export async function startCheckout(payload, token) {
+  const res = await request("/checkout", { method: "POST", body: payload, token });
+  if (res.offline) return { status: "offline" };
+  if (res.status === 201 && res.data.ticket) return { status: "created", ticket: res.data.ticket };
+  if (res.status === 201) return { status: "redirect", url: res.data.url, sessionId: res.data.sessionId };
+  if (res.status === 409) return { status: "conflict", seats: res.data.seats || [] };
+  return { status: "error" };
+}
+
+export async function confirmCheckout(sessionId) {
+  const res = await request("/checkout/confirm", { method: "POST", body: { sessionId } });
+  if (res.offline) return { status: "offline" };
+  if (res.ok) return { status: "created", ticket: res.data.ticket };
+  if (res.status === 402) return { status: "unpaid" };
+  if (res.status === 409) return { status: "conflict", seats: res.data.seats || [], refunded: res.data.refunded };
+  return { status: "error" };
+}
+
+const AUTH_ERRORS = {
+  bad_credentials: "Email sau parolă greșită.",
+  email_taken: "Există deja un cont cu acest email.",
+  invalid_email: "Email invalid.",
+  weak_password: "Parola trebuie să aibă cel puțin 6 caractere."
+};
+
+export async function authRequest(kind, email, password) {
+  const res = await request(`/auth/${kind}`, { method: "POST", body: { email, password } });
+  if (res.offline) return { error: "Fără conexiune la internet." };
+  if (res.ok) return { session: res.data.session };
+  return { error: AUTH_ERRORS[res.data.error] || "Serverul nu a răspuns corect." };
+}
+
+export async function refreshSession(refreshToken) {
+  const res = await request("/auth/refresh", { method: "POST", body: { refreshToken } });
+  if (res.offline) return { status: "offline" };
+  return res.ok ? { status: "ok", session: res.data.session } : { status: "expired" };
+}
+
+export async function fetchMyTickets(token) {
+  const res = await request("/me/tickets", { token });
+  return res.ok ? res.data.tickets : null;
+}
+
+export async function claimAdmin(token, pin) {
+  const res = await request("/admin/claim", { method: "POST", token, headers: { "x-staff-pin": pin } });
+  if (res.ok) return { status: "ok", user: res.data.user };
+  if (res.status === 401) return { status: "bad_pin" };
+  if (res.status === 429) return { status: "locked" };
+  return { status: res.offline ? "offline" : "error" };
+}
+
+export async function fetchAdminData(token) {
+  const [stats, movies] = await Promise.all([
+    request("/admin/stats", { token }),
+    request("/admin/movies", { token })
+  ]);
+  if (!stats.ok || !movies.ok) return null;
+  return { stats: stats.data, movies: movies.data.movies };
+}
+
+export async function saveMovie(token, movie, id) {
+  const res = await request(id ? `/admin/movies/${id}` : "/admin/movies", { method: id ? "PUT" : "POST", body: movie, token });
+  if (res.ok) return { status: "ok", movie: res.data.movie };
+  return { status: "error", error: res.data?.error || (res.offline ? "offline" : "server_error") };
 }
 
 export async function fetchRemoteTicket(id) {

@@ -2,17 +2,40 @@ import postgres from "npm:postgres@3.4.5";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 3, prepare: false });
 
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
+const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const SELF_URL = `${SUPABASE_URL}/functions/v1/cinema-api`;
+const stripeKey = () => Deno.env.get("STRIPE_SECRET_KEY") || "";
+
 const CORS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "content-type, x-staff-pin",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS"
+  "Access-Control-Allow-Headers": "content-type, x-staff-pin, authorization",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS"
 };
 const ID_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const SEAT_RE = /^R[1-7]L([1-9]|1[0-2])$/;
+const SEAT_RE = /^R([1-7])L([1-9]|1[0-2])$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const RETURN_URL_RE = /^(https?|exps?|niii7):\/\/\S{1,400}$/;
 const FORMATS = ["IMAX", "4DX", "VIP"];
 const PIN_WINDOW_MIN = 10;
 const PIN_MAX_FAILURES = 5;
+const HOLD_MINUTES = 5;
+const CHECKOUT_HOLD_MINUTES = 30;
+const MAX_SEATS = 8;
+const MAX_SNACK_QTY = 20;
+
+const SNACK_PRICES: Record<string, number> = { popcorn: 25, nachos: 22, soda: 12 };
+const SNACK_LABELS: Record<string, string> = { popcorn: "Popcorn", nachos: "Nachos", soda: "Suc" };
+const FORMAT_SURCHARGE: Record<string, number> = { IMAX: 0, "4DX": 10, VIP: 15 };
+const PERCENT_CODES = ["STUDENT20", "CORPULN", "VIP15", "NIII7PRO"];
+
+class HttpError extends Error {
+  constructor(public status: number, public body: Record<string, unknown>) {
+    super(String(body.error));
+  }
+}
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -44,11 +67,11 @@ async function sign(t: { id: string; film: string; data: string; ora: string; lo
   return hex(mac).slice(0, 24);
 }
 
-function newTicketId() {
-  const bytes = crypto.getRandomValues(new Uint8Array(10));
+function randomId(prefix: string, length: number) {
+  const bytes = crypto.getRandomValues(new Uint8Array(length));
   let suffix = "";
   for (const b of bytes) suffix += ID_ALPHABET[b % ID_ALPHABET.length];
-  return `NIII7-${suffix}`;
+  return `${prefix}${suffix}`;
 }
 
 function publicTicket(row: Record<string, unknown>) {
@@ -77,6 +100,10 @@ function signFields(row: Record<string, unknown>) {
   };
 }
 
+async function signedTicket(row: Record<string, unknown>) {
+  return { ...publicTicket(row), sig: await sign(signFields(row)) };
+}
+
 async function readBody(req: Request) {
   try {
     const body = await req.json();
@@ -89,63 +116,260 @@ async function readBody(req: Request) {
 const text = (v: unknown, max: number) =>
   typeof v === "string" && v.trim().length > 0 && v.length <= max ? v.trim() : null;
 
-async function createTicket(req: Request) {
-  const body = await readBody(req);
-  if (!body) return json({ error: "invalid_body" }, 400);
+function validSeats(seats: unknown): string[] | null {
+  if (!Array.isArray(seats) || seats.length < 1 || seats.length > MAX_SEATS) return null;
+  if (new Set(seats).size !== seats.length) return null;
+  return seats.every((s) => typeof s === "string" && SEAT_RE.test(s)) ? (seats as string[]) : null;
+}
 
+function seatPrice(seat: string, format: string) {
+  const row = Number(SEAT_RE.exec(seat)![1]);
+  const base = row <= 2 ? 30 : row <= 5 ? 45 : 60;
+  return base + FORMAT_SURCHARGE[format];
+}
+
+function computeOrderPrice(seats: string[], format: string, snacks: Record<string, number>, promo: string) {
+  const ticketsTotal = seats.reduce((sum, s) => sum + seatPrice(s, format), 0);
+  const snacksTotal = Object.keys(SNACK_PRICES).reduce((sum, k) => sum + snacks[k] * SNACK_PRICES[k], 0);
+  let discount = 0;
+  if (promo === "FREEVIP2") discount = Math.min(ticketsTotal, 150);
+  else if (PERCENT_CODES.includes(promo)) discount = Number(((ticketsTotal + snacksTotal) * 0.2).toFixed(2));
+  return Math.max(0, Number((ticketsTotal + snacksTotal - discount).toFixed(2)));
+}
+
+function describeSnacks(snacks: Record<string, number>) {
+  const items = Object.keys(SNACK_PRICES).filter((k) => snacks[k] > 0).map((k) => `${snacks[k]}x ${SNACK_LABELS[k]}`);
+  return items.length > 0 ? `Snacks: ${items.join(", ")}` : "Fără snacks-uri";
+}
+
+type Order = {
+  movieTitle: string; format: string; date: string; time: string; slotKey: string;
+  email: string; seats: string[]; snacksText: string; price: number;
+};
+
+function parseOrder(body: Record<string, unknown>): Order {
   const movieTitle = text(body.movieTitle, 120);
   const date = text(body.date, 60);
   const slotKey = text(body.slotKey, 200);
   const email = text(body.email, 200);
-  const time = typeof body.time === "string" && /^\d{2}:\d{2}$/.test(body.time) ? body.time : null;
-  const format = FORMATS.includes(body.format) ? body.format : null;
-  const snacksText = typeof body.snacksText === "string" ? body.snacksText.slice(0, 200) : "";
-  const price = Number(body.price);
-  const seats = Array.isArray(body.seats) ? body.seats : [];
-
+  const time = typeof body.time === "string" && TIME_RE.test(body.time) ? body.time : null;
+  const format = FORMATS.includes(body.format as string) ? (body.format as string) : null;
   if (!movieTitle || !date || !slotKey || !time || !format || !email || !EMAIL_RE.test(email)) {
-    return json({ error: "invalid_fields" }, 400);
+    throw new HttpError(400, { error: "invalid_fields" });
   }
-  if (!Number.isFinite(price) || price < 0 || price > 5000) return json({ error: "invalid_price" }, 400);
-  if (seats.length < 1 || seats.length > 8 || new Set(seats).size !== seats.length || !seats.every((s: unknown) => typeof s === "string" && SEAT_RE.test(s))) {
-    return json({ error: "invalid_seats" }, 400);
-  }
+  const seats = validSeats(body.seats);
+  if (!seats) throw new HttpError(400, { error: "invalid_seats" });
 
-  const id = newTicketId();
+  const rawSnacks = (body.snacks && typeof body.snacks === "object" ? body.snacks : {}) as Record<string, unknown>;
+  const snacks: Record<string, number> = {};
+  for (const k of Object.keys(SNACK_PRICES)) {
+    const n = rawSnacks[k] === undefined ? 0 : Number(rawSnacks[k]);
+    if (!Number.isInteger(n) || n < 0 || n > MAX_SNACK_QTY) throw new HttpError(400, { error: "invalid_snacks" });
+    snacks[k] = n;
+  }
+  const promo = typeof body.promo === "string" ? body.promo.trim().toUpperCase() : "";
+  return {
+    movieTitle, format, date, time, slotKey, email, seats,
+    snacksText: describeSnacks(snacks),
+    price: computeOrderPrice(seats, format, snacks, promo)
+  };
+}
+
+async function bookTicket(order: Order, opts: { holdId?: string; userId?: string | null; stripeSession?: string }) {
+  const id = randomId("NIII7-", 10);
+  const holdId = opts.holdId || "";
   try {
     await sql.begin(async (tx) => {
-      await tx`insert into cinema.tickets (id, movie_title, format, show_date, show_time, seats, snacks_text, price, email, slot_key)
-        values (${id}, ${movieTitle}, ${format}, ${date}, ${time}, ${seats}, ${snacksText}, ${price}, ${email}, ${slotKey})`;
+      await tx`delete from cinema.holds where expires_at < now()`;
+      const heldByOthers = await tx`select seat from cinema.held_seats
+        where slot_key = ${order.slotKey} and seat = any(${order.seats}) and hold_id <> ${holdId}`;
+      if (heldByOthers.length > 0) throw new HttpError(409, { error: "seats_taken", seats: heldByOthers.map((r) => r.seat) });
+      await tx`insert into cinema.tickets (id, movie_title, format, show_date, show_time, seats, snacks_text, price, email, slot_key, user_id, stripe_session)
+        values (${id}, ${order.movieTitle}, ${order.format}, ${order.date}, ${order.time}, ${order.seats}, ${order.snacksText},
+          ${order.price}, ${order.email}, ${order.slotKey}, ${opts.userId ?? null}, ${opts.stripeSession ?? null})`;
+      for (const seat of order.seats) {
+        await tx`insert into cinema.booked_seats (slot_key, seat, ticket_id) values (${order.slotKey}, ${seat}, ${id})`;
+      }
+      if (holdId) await tx`delete from cinema.holds where id = ${holdId}`;
+    });
+  } catch (err) {
+    if ((err as { code?: string }).code === "23505") {
+      if (opts.stripeSession) {
+        const existing = await sql`select * from cinema.tickets where stripe_session = ${opts.stripeSession}`;
+        if (existing.length > 0) return existing[0];
+      }
+      const taken = await sql`select seat from cinema.booked_seats where slot_key = ${order.slotKey} and seat = any(${order.seats})`;
+      throw new HttpError(409, { error: "seats_taken", seats: taken.map((r) => r.seat) });
+    }
+    throw err;
+  }
+  const rows = await sql`select * from cinema.tickets where id = ${id}`;
+  return rows[0];
+}
+
+async function gotrue(path: string, init: { method?: string; body?: unknown; token?: string; admin?: boolean } = {}) {
+  const key = init.admin ? SERVICE_KEY : ANON_KEY;
+  const res = await fetch(`${SUPABASE_URL}/auth/v1${path}`, {
+    method: init.method || "GET",
+    headers: {
+      apikey: key,
+      Authorization: `Bearer ${init.token || key}`,
+      "Content-Type": "application/json"
+    },
+    body: init.body ? JSON.stringify(init.body) : undefined
+  });
+  const data = await res.json().catch(() => ({}));
+  return { status: res.status, ok: res.ok, data };
+}
+
+type User = { id: string; email: string; isAdmin: boolean };
+
+function toUser(u: Record<string, any>): User {
+  return { id: u.id, email: u.email, isAdmin: u.app_metadata?.role === "admin" };
+}
+
+async function currentUser(req: Request): Promise<User | null> {
+  const auth = req.headers.get("authorization") || "";
+  if (!auth.startsWith("Bearer ")) return null;
+  const res = await gotrue("/user", { token: auth.slice(7) });
+  return res.ok && res.data?.id ? toUser(res.data) : null;
+}
+
+async function requireUser(req: Request) {
+  const user = await currentUser(req);
+  if (!user) throw new HttpError(401, { error: "not_logged_in" });
+  return user;
+}
+
+async function requireAdmin(req: Request) {
+  const user = await requireUser(req);
+  if (!user.isAdmin) throw new HttpError(403, { error: "not_admin" });
+  return user;
+}
+
+function sessionFrom(data: Record<string, any>) {
+  return {
+    accessToken: data.access_token,
+    refreshToken: data.refresh_token,
+    expiresAt: Date.now() + Number(data.expires_in) * 1000,
+    user: toUser(data.user)
+  };
+}
+
+async function login(email: string, password: string) {
+  const res = await gotrue("/token?grant_type=password", { method: "POST", body: { email, password } });
+  if (!res.ok) throw new HttpError(401, { error: "bad_credentials" });
+  return json({ session: sessionFrom(res.data) });
+}
+
+function credentials(body: Record<string, unknown> | null) {
+  const email = body && text(body.email, 200);
+  const password = body && typeof body.password === "string" ? body.password : "";
+  if (!email || !EMAIL_RE.test(email)) throw new HttpError(400, { error: "invalid_email" });
+  if (password.length < 6 || password.length > 72) throw new HttpError(400, { error: "weak_password" });
+  return { email: email.toLowerCase(), password };
+}
+
+async function register(req: Request) {
+  const { email, password } = credentials(await readBody(req));
+  const res = await gotrue("/admin/users", { method: "POST", admin: true, body: { email, password, email_confirm: true } });
+  if (res.status === 422 || res.data?.error_code === "email_exists") throw new HttpError(409, { error: "email_taken" });
+  if (!res.ok) throw new Error(`register failed ${res.status} ${JSON.stringify(res.data)}`);
+  return login(email, password);
+}
+
+async function refresh(req: Request) {
+  const body = await readBody(req);
+  const token = body && typeof body.refreshToken === "string" ? body.refreshToken : "";
+  if (!token) throw new HttpError(400, { error: "invalid_body" });
+  const res = await gotrue("/token?grant_type=refresh_token", { method: "POST", body: { refresh_token: token } });
+  if (!res.ok) throw new HttpError(401, { error: "session_expired" });
+  return json({ session: sessionFrom(res.data) });
+}
+
+async function checkStaffPin(req: Request) {
+  const pin = req.headers.get("x-staff-pin") || "";
+  const failures = await sql`select count(*)::int as n from cinema.pin_failures where at > now() - make_interval(mins => ${PIN_WINDOW_MIN})`;
+  if (failures[0].n >= PIN_MAX_FAILURES) throw new HttpError(429, { error: "too_many_attempts" });
+  const expectedHash = await configValue("staff_pin_hash");
+  const digest = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(pin)));
+  if (digest !== expectedHash) {
+    await sql`insert into cinema.pin_failures default values`;
+    throw new HttpError(401, { error: "bad_pin" });
+  }
+}
+
+async function claimAdmin(req: Request) {
+  const user = await requireUser(req);
+  await checkStaffPin(req);
+  const res = await gotrue(`/admin/users/${user.id}`, { method: "PUT", admin: true, body: { app_metadata: { role: "admin" } } });
+  if (!res.ok) throw new Error(`claim failed ${res.status}`);
+  return json({ user: toUser(res.data) });
+}
+
+async function createTicket(req: Request) {
+  const body = await readBody(req);
+  if (!body) throw new HttpError(400, { error: "invalid_body" });
+  const order = parseOrder(body);
+  if (stripeKey() && order.price > 0) throw new HttpError(402, { error: "payment_required" });
+  const user = await currentUser(req);
+  const row = await bookTicket(order, { holdId: typeof body.holdId === "string" ? body.holdId : "", userId: user?.id });
+  return json({ ticket: await signedTicket(row) }, 201);
+}
+
+async function createHold(req: Request) {
+  const body = await readBody(req);
+  const slotKey = body && text(body.slotKey, 200);
+  const seats = body && validSeats(body.seats);
+  if (!slotKey || !seats) throw new HttpError(400, { error: "invalid_fields" });
+  const replace = typeof body.replace === "string" ? body.replace : "";
+  const id = randomId("H-", 16);
+  let expiresAt = "";
+  try {
+    await sql.begin(async (tx) => {
+      await tx`delete from cinema.holds where expires_at < now() or id = ${replace}`;
+      const booked = await tx`select seat from cinema.booked_seats where slot_key = ${slotKey} and seat = any(${seats})`;
+      if (booked.length > 0) throw new HttpError(409, { error: "seats_taken", seats: booked.map((r) => r.seat) });
+      const rows = await tx`insert into cinema.holds (id, slot_key, expires_at)
+        values (${id}, ${slotKey}, now() + make_interval(mins => ${HOLD_MINUTES})) returning expires_at`;
+      expiresAt = new Date(rows[0].expires_at).toISOString();
       for (const seat of seats) {
-        await tx`insert into cinema.booked_seats (slot_key, seat, ticket_id) values (${slotKey}, ${seat}, ${id})`;
+        await tx`insert into cinema.held_seats (slot_key, seat, hold_id, expires_at) values (${slotKey}, ${seat}, ${id}, ${rows[0].expires_at})`;
       }
     });
   } catch (err) {
     if ((err as { code?: string }).code === "23505") {
-      const taken = await sql`select seat from cinema.booked_seats where slot_key = ${slotKey} and seat = any(${seats})`;
-      return json({ error: "seats_taken", seats: taken.map((r) => r.seat) }, 409);
+      const held = await sql`select seat from cinema.held_seats where slot_key = ${slotKey} and seat = any(${seats}) and expires_at > now()`;
+      throw new HttpError(409, { error: "seats_taken", seats: held.map((r) => r.seat) });
     }
-    console.error(err);
-    return json({ error: "server_error" }, 500);
+    throw err;
   }
+  return json({ holdId: id, expiresAt }, 201);
+}
 
-  const row = { id, movie_title: movieTitle, format, show_date: date, show_time: time, seats, snacks_text: snacksText, price, created_at: new Date().toISOString(), used_at: null };
-  const sig = await sign(signFields(row));
-  return json({ ticket: { ...publicTicket(row), sig } }, 201);
+async function releaseHold(id: string) {
+  await sql`delete from cinema.holds where id = ${id}`;
+  return new Response(null, { status: 204, headers: CORS });
 }
 
 async function getSlot(url: URL) {
   const key = url.searchParams.get("key") || "";
-  if (!key || key.length > 200) return json({ error: "invalid_key" }, 400);
-  const rows = await sql`select seat from cinema.booked_seats where slot_key = ${key}`;
+  if (!key || key.length > 200) throw new HttpError(400, { error: "invalid_key" });
+  const rows = await sql`select seat from cinema.booked_seats where slot_key = ${key}
+    union select seat from cinema.held_seats where slot_key = ${key} and expires_at > now()`;
   return json({ seats: rows.map((r) => r.seat) });
 }
 
 async function getTicket(id: string) {
   const rows = await sql`select * from cinema.tickets where id = ${id}`;
-  if (rows.length === 0) return json({ error: "not_found" }, 404);
-  const sig = await sign(signFields(rows[0]));
-  return json({ ticket: { ...publicTicket(rows[0]), sig } });
+  if (rows.length === 0) throw new HttpError(404, { error: "not_found" });
+  return json({ ticket: await signedTicket(rows[0]) });
+}
+
+async function myTickets(req: Request) {
+  const user = await requireUser(req);
+  const rows = await sql`select * from cinema.tickets where user_id = ${user.id} order by created_at desc limit 100`;
+  return json({ tickets: await Promise.all(rows.map(signedTicket)) });
 }
 
 async function lookupSigned(id: string, sig: string) {
@@ -166,21 +390,11 @@ async function validate(url: URL) {
 }
 
 async function checkin(req: Request) {
-  const pin = req.headers.get("x-staff-pin") || "";
-  const failures = await sql`select count(*)::int as n from cinema.pin_failures where at > now() - make_interval(mins => ${PIN_WINDOW_MIN})`;
-  if (failures[0].n >= PIN_MAX_FAILURES) return json({ error: "too_many_attempts" }, 429);
-
-  const expectedHash = await configValue("staff_pin_hash");
-  const digest = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(pin)));
-  if (digest !== expectedHash) {
-    await sql`insert into cinema.pin_failures default values`;
-    return json({ error: "bad_pin" }, 401);
-  }
-
+  await checkStaffPin(req);
   const body = await readBody(req);
   const id = body && typeof body.id === "string" ? body.id : "";
   const sig = body && typeof body.sig === "string" ? body.sig : "";
-  if (!id || !sig) return json({ error: "invalid_body" }, 400);
+  if (!id || !sig) throw new HttpError(400, { error: "invalid_body" });
 
   const { reason, row } = await lookupSigned(id, sig);
   if (!row) return json({ result: "invalid", reason });
@@ -190,21 +404,231 @@ async function checkin(req: Request) {
     const current = await sql`select used_at from cinema.tickets where id = ${id}`;
     return json({ result: "already_used", usedAt: current[0].used_at, ticket: publicTicket(row) });
   }
-  return json({ result: "ok", usedAt: updated[0].used_at, ticket: publicTicket(row) });
+  return json({ result: "ok", usedAt: updated[0].used_at, ticket: { ...publicTicket(row), usedAt: updated[0].used_at } });
+}
+
+function publicMovie(row: Record<string, any>) {
+  return {
+    id: row.id, title: row.title, genre: row.genre, format: row.format, rating: row.rating,
+    desc: row.description, poster: row.poster, trailer: row.trailer, wiki: row.wiki, imdb: row.imdb,
+    times: row.times, active: row.active
+  };
+}
+
+async function listMovies(all: boolean) {
+  const rows = all
+    ? await sql`select * from cinema.movies order by id`
+    : await sql`select * from cinema.movies where active order by id`;
+  return json({ movies: rows.map(publicMovie) });
+}
+
+function parseMovie(body: Record<string, unknown>, partial: boolean) {
+  const out: Record<string, unknown> = {};
+  const field = (key: string, column: string, max: number, required: boolean) => {
+    if (body[key] === undefined) {
+      if (required) throw new HttpError(400, { error: `invalid_${key}` });
+      return;
+    }
+    if (typeof body[key] !== "string" || (body[key] as string).length > max) throw new HttpError(400, { error: `invalid_${key}` });
+    const v = (body[key] as string).trim();
+    if (required && !v) throw new HttpError(400, { error: `invalid_${key}` });
+    out[column] = v;
+  };
+  field("title", "title", 120, !partial);
+  field("genre", "genre", 40, !partial);
+  field("desc", "description", 1000, false);
+  field("poster", "poster", 500, false);
+  field("trailer", "trailer", 500, false);
+  if (out.poster && !/^https:\/\//.test(out.poster as string)) throw new HttpError(400, { error: "invalid_poster" });
+  if (body.format !== undefined || !partial) {
+    if (!FORMATS.includes(body.format as string)) throw new HttpError(400, { error: "invalid_format" });
+    out.format = body.format;
+  }
+  if (body.rating !== undefined) {
+    if (typeof body.rating !== "string" || !/^(10|\d)(\.\d)?$/.test(body.rating)) throw new HttpError(400, { error: "invalid_rating" });
+    out.rating = body.rating;
+  }
+  if (body.times !== undefined || !partial) {
+    const times = body.times;
+    if (!Array.isArray(times) || times.length < 1 || times.length > 12 || !times.every((t) => typeof t === "string" && TIME_RE.test(t))) {
+      throw new HttpError(400, { error: "invalid_times" });
+    }
+    out.times = [...new Set(times as string[])].sort();
+  }
+  if (body.active !== undefined) {
+    if (typeof body.active !== "boolean") throw new HttpError(400, { error: "invalid_active" });
+    out.active = body.active;
+  }
+  return out;
+}
+
+async function createMovie(req: Request) {
+  await requireAdmin(req);
+  const body = await readBody(req);
+  if (!body) throw new HttpError(400, { error: "invalid_body" });
+  const movie = parseMovie(body, false);
+  const rows = await sql`insert into cinema.movies ${sql(movie)} returning *`;
+  return json({ movie: publicMovie(rows[0]) }, 201);
+}
+
+async function updateMovie(req: Request, id: number) {
+  await requireAdmin(req);
+  const body = await readBody(req);
+  if (!body) throw new HttpError(400, { error: "invalid_body" });
+  const patch = parseMovie(body, true);
+  if (Object.keys(patch).length === 0) throw new HttpError(400, { error: "empty_patch" });
+  const rows = await sql`update cinema.movies set ${sql(patch)} where id = ${id} returning *`;
+  if (rows.length === 0) throw new HttpError(404, { error: "not_found" });
+  return json({ movie: publicMovie(rows[0]) });
+}
+
+async function stats(req: Request) {
+  await requireAdmin(req);
+  const [totals] = await sql`select count(*)::int as count, coalesce(sum(price), 0)::float as revenue,
+    count(used_at)::int as used from cinema.tickets`;
+  const byMovie = await sql`select movie_title as title, count(*)::int as count, sum(price)::float as revenue
+    from cinema.tickets group by movie_title order by revenue desc`;
+  const recent = await sql`select * from cinema.tickets order by created_at desc limit 30`;
+  return json({
+    count: totals.count,
+    revenue: totals.revenue,
+    used: totals.used,
+    byMovie,
+    recent: recent.map((r) => ({ ...publicTicket(r), email: r.email, paidWithStripe: r.stripe_session !== null }))
+  });
+}
+
+async function stripe(path: string, params: Record<string, string> | null) {
+  const res = await fetch(`https://api.stripe.com/v1${path}`, {
+    method: params ? "POST" : "GET",
+    headers: { Authorization: `Bearer ${stripeKey()}`, "Content-Type": "application/x-www-form-urlencoded" },
+    body: params ? new URLSearchParams(params) : undefined
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(`stripe ${path} ${res.status} ${data?.error?.message}`);
+  return data;
+}
+
+async function createCheckout(req: Request) {
+  if (!stripeKey()) throw new HttpError(503, { error: "stripe_not_configured" });
+  const body = await readBody(req);
+  if (!body) throw new HttpError(400, { error: "invalid_body" });
+  const order = parseOrder(body);
+  const holdId = typeof body.holdId === "string" ? body.holdId : "";
+  const returnUrl = typeof body.returnUrl === "string" && RETURN_URL_RE.test(body.returnUrl) ? body.returnUrl : "";
+  if (!holdId || !returnUrl) throw new HttpError(400, { error: "invalid_fields" });
+  const user = await currentUser(req);
+
+  const held = await sql`select count(*)::int as n from cinema.held_seats
+    where hold_id = ${holdId} and slot_key = ${order.slotKey} and seat = any(${order.seats}) and expires_at > now()`;
+  if (held[0].n !== order.seats.length) throw new HttpError(409, { error: "hold_expired" });
+
+  if (order.price === 0) {
+    const row = await bookTicket(order, { holdId, userId: user?.id });
+    return json({ ticket: await signedTicket(row) }, 201);
+  }
+
+  await sql`update cinema.holds set expires_at = now() + make_interval(mins => ${CHECKOUT_HOLD_MINUTES}) where id = ${holdId}`;
+  await sql`update cinema.held_seats set expires_at = now() + make_interval(mins => ${CHECKOUT_HOLD_MINUTES}) where hold_id = ${holdId}`;
+
+  const session = await stripe("/checkout/sessions", {
+    mode: "payment",
+    customer_email: order.email,
+    "line_items[0][quantity]": "1",
+    "line_items[0][price_data][currency]": "ron",
+    "line_items[0][price_data][unit_amount]": String(Math.round(order.price * 100)),
+    "line_items[0][price_data][product_data][name]": `${order.movieTitle} [${order.format}]`,
+    "line_items[0][price_data][product_data][description]": `${order.date}, ${order.time} — locuri ${order.seats.join(", ")}`,
+    success_url: `${SELF_URL}/checkout/return?session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${SELF_URL}/checkout/return?hold=${holdId}&canceled=1`,
+    expires_at: String(Math.floor(Date.now() / 1000) + CHECKOUT_HOLD_MINUTES * 60 + 60),
+    "metadata[hold_id]": holdId
+  });
+  await sql`insert into cinema.checkouts (session_id, hold_id, user_id, return_url, payload)
+    values (${session.id}, ${holdId}, ${user?.id ?? null}, ${returnUrl}, ${sql.json(order)})`;
+  return json({ url: session.url, sessionId: session.id }, 201);
+}
+
+async function checkoutReturn(url: URL) {
+  const sessionId = url.searchParams.get("session_id") || "";
+  const holdId = url.searchParams.get("hold") || "";
+  const rows = sessionId
+    ? await sql`select session_id, return_url from cinema.checkouts where session_id = ${sessionId}`
+    : await sql`select session_id, return_url from cinema.checkouts where hold_id = ${holdId} order by created_at desc limit 1`;
+  if (rows.length === 0) throw new HttpError(404, { error: "not_found" });
+  const status = url.searchParams.get("canceled") ? "canceled" : "success";
+  const target = rows[0].return_url as string;
+  const sep = target.includes("?") ? "&" : "?";
+  return new Response(null, {
+    status: 302,
+    headers: { ...CORS, Location: `${target}${sep}session_id=${encodeURIComponent(rows[0].session_id)}&status=${status}` }
+  });
+}
+
+async function confirmCheckout(req: Request) {
+  const body = await readBody(req);
+  const sessionId = body && typeof body.sessionId === "string" ? body.sessionId : "";
+  if (!sessionId) throw new HttpError(400, { error: "invalid_body" });
+  const existing = await sql`select * from cinema.tickets where stripe_session = ${sessionId}`;
+  if (existing.length > 0) return json({ ticket: await signedTicket(existing[0]) });
+
+  const rows = await sql`select * from cinema.checkouts where session_id = ${sessionId}`;
+  if (rows.length === 0) throw new HttpError(404, { error: "not_found" });
+  const session = await stripe(`/checkout/sessions/${encodeURIComponent(sessionId)}`, null);
+  if (session.payment_status !== "paid") return json({ status: "unpaid" }, 402);
+
+  const checkout = rows[0];
+  try {
+    const row = await bookTicket(checkout.payload as Order, { holdId: checkout.hold_id, userId: checkout.user_id, stripeSession: sessionId });
+    return json({ ticket: await signedTicket(row) }, 201);
+  } catch (err) {
+    if (err instanceof HttpError && err.status === 409) {
+      await stripe("/refunds", { payment_intent: session.payment_intent });
+      throw new HttpError(409, { ...err.body, refunded: true });
+    }
+    throw err;
+  }
+}
+
+async function route(req: Request) {
+  const url = new URL(req.url);
+  const path = url.pathname.replace(/^\/(functions\/v1\/)?cinema-api/, "") || "/";
+  const m = req.method;
+  if (m === "GET" && path === "/config") return json({ stripe: Boolean(stripeKey()), holdMinutes: HOLD_MINUTES });
+  if (m === "GET" && path === "/slot") return getSlot(url);
+  if (m === "GET" && path === "/movies") return listMovies(false);
+  if (m === "POST" && path === "/holds") return createHold(req);
+  if (m === "DELETE" && path.startsWith("/holds/")) return releaseHold(decodeURIComponent(path.slice(7)));
+  if (m === "POST" && path === "/tickets") return createTicket(req);
+  if (m === "GET" && path.startsWith("/tickets/")) return getTicket(decodeURIComponent(path.slice(9)));
+  if (m === "GET" && path === "/validate") return validate(url);
+  if (m === "POST" && path === "/checkin") return checkin(req);
+  if (m === "POST" && path === "/auth/register") return register(req);
+  if (m === "POST" && path === "/auth/login") {
+    const { email, password } = credentials(await readBody(req));
+    return login(email, password);
+  }
+  if (m === "POST" && path === "/auth/refresh") return refresh(req);
+  if (m === "GET" && path === "/me") return json({ user: await requireUser(req) });
+  if (m === "GET" && path === "/me/tickets") return myTickets(req);
+  if (m === "POST" && path === "/admin/claim") return claimAdmin(req);
+  if (m === "GET" && path === "/admin/stats") return stats(req);
+  if (m === "GET" && path === "/admin/movies") return requireAdmin(req).then(() => listMovies(true));
+  if (m === "POST" && path === "/admin/movies") return createMovie(req);
+  const movieMatch = /^\/admin\/movies\/(\d+)$/.exec(path);
+  if (m === "PUT" && movieMatch) return updateMovie(req, Number(movieMatch[1]));
+  if (m === "POST" && path === "/checkout") return createCheckout(req);
+  if (m === "GET" && path === "/checkout/return") return checkoutReturn(url);
+  if (m === "POST" && path === "/checkout/confirm") return confirmCheckout(req);
+  throw new HttpError(404, { error: "not_found" });
 }
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
-  const url = new URL(req.url);
-  const route = url.pathname.replace(/^\/(functions\/v1\/)?cinema-api/, "") || "/";
   try {
-    if (req.method === "GET" && route === "/slot") return await getSlot(url);
-    if (req.method === "POST" && route === "/tickets") return await createTicket(req);
-    if (req.method === "GET" && route.startsWith("/tickets/")) return await getTicket(decodeURIComponent(route.slice("/tickets/".length)));
-    if (req.method === "GET" && route === "/validate") return await validate(url);
-    if (req.method === "POST" && route === "/checkin") return await checkin(req);
-    return json({ error: "not_found" }, 404);
+    return await route(req);
   } catch (err) {
+    if (err instanceof HttpError) return json(err.body, err.status);
     console.error(err);
     return json({ error: "server_error" }, 500);
   }

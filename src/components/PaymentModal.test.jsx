@@ -85,7 +85,8 @@ describe("PaymentModal", () => {
     expect(onConfirm).toHaveBeenCalledWith({
       email: "sebi@unitbv.ro",
       cardName: "Sebi Constantinescu",
-      finalTotal: 80
+      finalTotal: 80,
+      promo: "STUDENT20"
     });
   });
 });

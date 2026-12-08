@@ -24,13 +24,17 @@ Teste: `npm test`.
 | Salvare bilet în galerie | Capturează cardul biletului (cu QR) ca imagine PNG și o salvează în galeria telefonului. |
 | Scanner de bilete | Camera citește codul QR și întreabă serverul: **BILET VALID**, **BILET DEJA FOLOSIT** sau **BILET INVALID**, cu motivul. Nu depinde de adresa IP a calculatorului. Acceptă și linkurile `.../validare?...` generate de site. Biletele vechi, cu sumă de control locală, se verifică fără server. |
 | Mod personal la intrare | Pornești „Mod personal la intrare” în scanner și introduci PIN-ul de 6 cifre: fiecare scanare valabilă marchează biletul ca folosit, iar a doua scanare a aceluiași bilet arată „DEJA FOLOSIT”. PIN-ul se schimbă din baza de date (vezi `backend/README.md`). |
+| Rezervare temporară a locurilor | Când apeși „Continuă la plată”, locurile se blochează pe server 5 minute, iar fereastra de plată arată cronometrul. Dacă le-a luat altcineva între timp, afli înainte să plătești. La anulare sau la expirare se eliberează. |
+| Conturi | Tab-ul **Cont**: înregistrare și autentificare. Biletele cumpărate din cont apar automat pe orice telefon și pe site. |
+| Panou administrator | În tab-ul Cont introduci PIN-ul personalului și contul devine administrator. Apoi „Panou administrator” arată vânzările, încasările și biletele folosite, și permite adăugarea filmelor, schimbarea orelor și scoaterea lor din program. Filmele vin din baza de date. |
+| Plată Stripe (test) | Când serverul are cheia Stripe, „Plătește cu cardul” deschide pagina Stripe. Card de test: 4242 4242 4242 4242, orice dată viitoare, orice CVC. După plată revii în aplicație și biletul se emite. Fără cheie, plata rămâne simulată. |
 | Bilete comune între dispozitive | Biletele și locurile ocupate sunt pe server (Supabase). Un bilet cumpărat pe PC se adaugă pe telefon din „Biletele mele” cu codul biletului (sau din scanner, butonul „Adaugă la biletele mele”). Locurile luate de alții apar blocate în harta de locuri. |
 
 Permisiunile (notificări, calendar, galerie, cameră) se cer abia când folosești funcția respectivă.
 
 ## Structură
 
-- `src/app/` — ecrane (Expo Router): Program, Biletele mele, Scanner, Rezervare, Bilet.
+- `src/app/` — ecrane (Expo Router): Program, Biletele mele, Scanner, Cont, Rezervare, Bilet, Admin, Plată.
 - `src/lib/` — logica: `tickets.js` (ID, semnătură, QR), `reminders.js`, `calendar.js`, `gallery.js`, `pricing.js`, `dates.js`, `validation.js`, `movies.js`.
 - `src/components/` — hartă de locuri, fereastră de plată, card de bilet.
 - `src/__tests__/` — teste pentru logică și pentru ecranele de rezervare, bilet și scanner.
@@ -41,5 +45,5 @@ Permisiunile (notificări, calendar, galerie, cameră) se cer abia când folose�
 - Pe Android, Expo Go poate limita accesul la galerie și la notificări. Dacă se întâmplă, o aplicație instalabilă (`npx eas-cli build --profile development --platform android`) rezolvă problema.
 - Biletele noi sunt semnate pe server (HMAC). Fără internet la cumpărare, biletul se emite local, rămâne doar pe telefon și nu poate fi validat la intrare (aplicația îl marchează clar).
 - Adresa serverului vine din `EXPO_PUBLIC_BACKEND_URL` (implicit proiectul Supabase al acestui repo).
-- Nu există conturi: oricine are codul unui bilet îl poate adăuga la lista lui.
-- Plata este simulată. Trailerele și paginile IMAX / 4DX / VIP / admin nu sunt în aplicația mobilă.
+- Oricine are codul unui bilet îl poate adăuga la lista lui (contul nu e obligatoriu).
+- Trailerele și paginile IMAX / 4DX / VIP nu sunt în aplicația mobilă.

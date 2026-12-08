@@ -21,8 +21,12 @@ export default function PaymentModal({
   snacksTotal,
   onClose,
   onConfirmPayment,
-  processingDelayMs = 1200
+  processingDelayMs = 1200,
+  expiresAt = null,
+  onExpire,
+  stripe = false
 }) {
+  const [now, setNow] = useState(Date.now());
   const [promoCode, setPromoCode] = useState("");
   const [appliedPromo, setAppliedPromo] = useState(null);
   const [promoFeedback, setPromoFeedback] = useState(null);
@@ -58,6 +62,18 @@ export default function PaymentModal({
     setIsProcessing(false);
     submittingRef.current = false;
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !expiresAt) return undefined;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [isOpen, expiresAt]);
+
+  const remaining = expiresAt ? Math.max(0, expiresAt - now) : null;
+  useEffect(() => {
+    if (isOpen && remaining === 0 && !submittingRef.current) onExpire?.();
+  }, [isOpen, remaining, onExpire]);
 
   const handleClose = useCallback(() => {
     if (submittingRef.current) return;
@@ -101,13 +117,14 @@ export default function PaymentModal({
     e.preventDefault();
     if (submittingRef.current) return;
 
-    const validationErrors = validatePaymentForm({
+    const allErrors = validatePaymentForm({
       email,
       cardName,
       cardNumber,
       cardExpiry,
       cardCvv
     });
+    const validationErrors = stripe ? (allErrors.email ? { email: allErrors.email } : {}) : allErrors;
 
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
@@ -118,13 +135,14 @@ export default function PaymentModal({
     setErrors({});
     setIsProcessing(true);
     try {
-      if (processingDelayMs > 0) {
+      if (processingDelayMs > 0 && !stripe) {
         await new Promise((r) => setTimeout(r, processingDelayMs));
       }
       await onConfirmPayment({
         email: email.trim(),
         cardName: cardName.trim(),
-        finalTotal
+        finalTotal,
+        promo: appliedPromo || ""
       });
     } catch (err) {
       if (mountedRef.current) {
@@ -156,6 +174,12 @@ export default function PaymentModal({
           <h2>
             <i className="fa-solid fa-shield-halved" aria-hidden="true" /> FINALIZARE PLATĂ
           </h2>
+          {remaining !== null && (
+            <p className="hold-timer" aria-live="polite" style={{ color: remaining < 60000 ? "#ff4d4d" : "#ffb700", fontWeight: 700 }}>
+              <i className="fa-regular fa-clock" aria-hidden="true" /> Locurile sunt rezervate pentru tine încă{" "}
+              {Math.floor(Math.ceil(remaining / 1000) / 60)}:{String(Math.ceil(remaining / 1000) % 60).padStart(2, "0")}
+            </p>
+          )}
         </div>
 
         <div className="order-summary-box">
@@ -219,6 +243,13 @@ export default function PaymentModal({
             />
           </div>
 
+          {stripe ? (
+            <p className="stripe-note">
+              <i className="fa-brands fa-stripe" aria-hidden="true" /> Datele cardului le introduci pe pagina
+              securizată Stripe. Card de test: 4242 4242 4242 4242.
+            </p>
+          ) : (
+          <>
           <div className="input-group">
             <label htmlFor="card-name">Numele de pe card</label>
             <input
@@ -295,6 +326,8 @@ export default function PaymentModal({
               />
             </div>
           </div>
+          </>
+          )}
 
           <div className="modal-buttons">
             <button
@@ -306,7 +339,7 @@ export default function PaymentModal({
               Anulează
             </button>
             <button type="submit" className="btn-cinema" disabled={isProcessing}>
-              {isProcessing ? "SE PROCESEAZĂ..." : "CONFIRMĂ PLATA"}
+              {isProcessing ? "SE PROCESEAZĂ..." : stripe ? "PLĂTEȘTE CU CARDUL" : "CONFIRMĂ PLATA"}
             </button>
           </div>
         </form>

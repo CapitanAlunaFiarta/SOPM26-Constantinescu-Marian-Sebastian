@@ -11,6 +11,8 @@ import VipLoungePage from "./pages/VipLoungePage";
 import MyTicketsPage from "./pages/MyTicketsPage";
 import ValidateTicketPage from "./pages/ValidateTicketPage";
 import AdminPage from "./pages/AdminPage";
+import AccountPage from "./pages/AccountPage";
+import PaymentReturnPage from "./pages/PaymentReturnPage";
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -49,6 +51,8 @@ export default function App() {
         <Route path="/biletele-mele" element={<MyTicketsPage />} />
         <Route path="/validare" element={<ValidateTicketPage />} />
         <Route path="/admin" element={<AdminPage />} />
+        <Route path="/cont" element={<AccountPage />} />
+        <Route path="/plata" element={<PaymentReturnPage />} />
         <Route path="*" element={<HomePage />} />
       </Routes>
       <WheelModal />

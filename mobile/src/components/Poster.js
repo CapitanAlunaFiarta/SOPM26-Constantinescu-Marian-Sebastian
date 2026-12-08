@@ -6,7 +6,7 @@ import { useApp } from "../context/AppContext";
 export default function Poster({ movie, style }) {
   const { colors } = useApp();
   const [failed, setFailed] = useState(false);
-  if (failed) {
+  if (failed || !movie.poster) {
     return (
       <View style={[{ backgroundColor: colors.border, alignItems: "center", justifyContent: "center" }, style]}>
         <Text style={{ fontSize: 28 }}>🎬</Text>

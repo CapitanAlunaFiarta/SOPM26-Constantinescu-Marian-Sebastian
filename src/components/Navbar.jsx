@@ -18,7 +18,8 @@ export default function Navbar() {
     weatherTemp,
     liveDateLabel,
     tickets,
-    setIsWheelOpen
+    setIsWheelOpen,
+    session
   } = useCinema();
 
   function handleLogoKeyDown(e) {
@@ -107,6 +108,15 @@ export default function Navbar() {
               aria-hidden="true"
             />{" "}
             <span>{theme === "light" ? "Light" : "Dark"}</span>
+          </button>
+
+          <button
+            type="button"
+            className="weather-widget theme-toggle"
+            onClick={() => navigate("/cont")}
+            title={session ? session.user.email : "Intră în cont"}
+          >
+            <i className="fa-solid fa-user" aria-hidden="true" /> <span>{session ? "Contul meu" : "Cont"}</span>
           </button>
 
           <button

@@ -1,6 +1,6 @@
 import React from "react";
 import { View } from "react-native";
-import { Stack } from "expo-router";
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFonts } from "expo-font";
@@ -25,6 +25,11 @@ function Shell() {
     [FONTS.black]: Montserrat_800ExtraBold
   });
   if (!ready || !(fontsLoaded || fontError)) return null;
+  const base = colors.mode === "dark" ? DarkTheme : DefaultTheme;
+  const navTheme = {
+    ...base,
+    colors: { ...base.colors, background: "transparent", card: colors.bg, text: colors.text, border: colors.border, primary: colors.accent }
+  };
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <StatusBar style={colors.mode === "dark" ? "light" : "dark"} />
@@ -33,6 +38,7 @@ function Shell() {
         colors={[colors.backdrop, "transparent"]}
         style={{ position: "absolute", top: 0, left: 0, right: 0, height: 380 }}
       />
+      <ThemeProvider value={navTheme}>
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: colors.bg },
@@ -48,6 +54,7 @@ function Shell() {
         <Stack.Screen name="admin" options={{ title: "PANOU ADMIN" }} />
         <Stack.Screen name="plata" options={{ title: "PLATĂ" }} />
       </Stack>
+      </ThemeProvider>
     </View>
   );
 }

@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import { Text } from "../../components/T";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useApp } from "../../context/AppContext";
@@ -15,9 +14,8 @@ import {
   confirmCheckout, createHold, createRemoteTicket, fetchSlotSeats, releaseHold, serverTicketToLocal, startCheckout
 } from "../../lib/backend";
 import { scheduleTicketReminder } from "../../lib/reminders";
-import { Button, Card, SectionTitle, Tag } from "../../components/ui";
+import { Button, Card, FieldLabel, Tag } from "../../components/ui";
 import { FONTS } from "../../theme";
-import Poster from "../../components/Poster";
 import SeatMap from "../../components/SeatMap";
 import SeatView from "../../components/SeatView";
 import SnackBar from "../../components/SnackBar";
@@ -26,6 +24,19 @@ import DateChips from "../../components/DateChips";
 import Trailer from "../../components/Trailer";
 
 const STEPS = ["Locuri", "Snack bar", "Plată"];
+
+function LinkPill({ label, url }) {
+  const { colors } = useApp();
+  return (
+    <Pressable
+      accessibilityRole="link"
+      onPress={() => WebBrowser.openBrowserAsync(url)}
+      style={({ pressed }) => ({ minHeight: 40, justifyContent: "center", paddingHorizontal: 16, borderRadius: 8, borderWidth: 1, borderColor: pressed ? colors.accent : colors.borderStrong })}
+    >
+      <Text style={{ color: colors.soft, fontWeight: "700", fontSize: 12.5 }}>{label}</Text>
+    </Pressable>
+  );
+}
 const ORDER_MESSAGES = {
   reward: "Reducerea de la roată a fost deja folosită. Verifică totalul și confirmă din nou.",
   price_changed: "Reducerea cardului tău s-a schimbat între timp. Verifică totalul și confirmă din nou.",
@@ -275,29 +286,29 @@ function MovieBooking({ movie }) {
   return (
     <View style={{ flex: 1 }}>
       <ScrollView ref={scrollRef} contentContainerStyle={{ paddingBottom: 150 }}>
-        <View>
-          <Poster movie={movie} style={{ width: "100%", height: 400 }} />
-          <LinearGradient colors={["transparent", colors.bg]} style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 220 }} />
-          <View style={{ position: "absolute", left: 16, right: 16, bottom: 12 }}>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
-              {movie.formats.map((f) => <Tag key={f} label={f} color={colors.accent} textColor="#000000" filled />)}
-              {movie.duration ? <Tag label={`${movie.duration} min`} color={colors.blue} /> : null}
-              {movie.age ? <Tag label={movie.age} color={colors.blue} /> : null}
-              {movie.rating ? <Tag label={`★ ${movie.rating} / 10`} color={colors.gold} /> : null}
-            </View>
-            <Text style={{ color: colors.text, fontFamily: FONTS.heading, fontSize: 34, lineHeight: 38, textTransform: "uppercase" }}>{movie.title}</Text>
-            <Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }}>{movie.genre}</Text>
-          </View>
-        </View>
-
         <View style={{ padding: 16 }}>
-          <Text style={{ color: colors.muted, lineHeight: 21, marginBottom: 16 }}>{movie.desc}</Text>
-          <Trailer movie={movie} />
+          <Card style={{ padding: 20, alignItems: "center", marginBottom: 20 }}>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8, marginBottom: 16 }}>
+              {movie.formats.map((f) => <Tag key={f} label={f} kind="orange" />)}
+              <Tag label={movie.genre} />
+              {movie.duration ? <Tag label={`${movie.duration} min`} /> : null}
+              {movie.age ? <Tag label={movie.age} /> : null}
+              {movie.rating ? <Tag label={`★ ${movie.rating} / 10`} /> : null}
+            </View>
+            <Text accessibilityRole="header" style={{ color: colors.text, fontFamily: FONTS.heading, fontSize: 27, lineHeight: 32, textAlign: "center" }}>{movie.title}</Text>
+            <Text style={{ color: colors.muted, lineHeight: 23, textAlign: "center", marginTop: 12, marginBottom: 18 }}>{movie.desc}</Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8, marginBottom: 18 }}>
+              {movie.imdb ? <LinkPill label="Pagina IMDb" url={movie.imdb} /> : null}
+              <LinkPill label="Letterboxd" url={`https://letterboxd.com/search/${encodeURIComponent(movie.title)}/`} />
+            </View>
+            <Trailer movie={movie} />
+          </Card>
 
-          <View style={{ flexDirection: "row", gap: 6, marginBottom: 16 }}>
+          <View style={{ flexDirection: "row", gap: 8, marginBottom: 20 }}>
             {STEPS.map((label, i) => {
               const active = step === i + 1;
               const disabled = i > 0 && selected.length === 0;
+              const done = step > i + 1;
               return (
                 <Pressable
                   key={label}
@@ -306,9 +317,12 @@ function MovieBooking({ movie }) {
                   accessibilityState={{ selected: active, disabled }}
                   disabled={disabled || opening}
                   onPress={() => selectStep(i + 1)}
-                  style={{ flex: 1, borderWidth: 1, borderColor: active ? colors.accent : colors.border, borderRadius: 10, paddingVertical: 10, alignItems: "center", backgroundColor: colors.card, opacity: disabled ? 0.5 : 1 }}
+                  style={{ flex: 1, minHeight: 62, borderWidth: 1, borderColor: active ? colors.accent : colors.border, borderRadius: 12, paddingVertical: 8, alignItems: "center", justifyContent: "center", gap: 4, backgroundColor: colors.card }}
                 >
-                  <Text style={{ color: active ? colors.accent : colors.text, fontWeight: "800", fontSize: 12 }}>{i + 1}. {label}</Text>
+                  <View style={{ width: 26, height: 26, borderRadius: 13, borderWidth: 1, alignItems: "center", justifyContent: "center", borderColor: active || done ? colors.accent : colors.borderStrong, backgroundColor: active ? colors.accent : "transparent" }}>
+                    <Text style={{ color: active ? colors.onAccent : done ? colors.accentText : disabled ? colors.muted : colors.soft, fontFamily: FONTS.mono, fontWeight: "700", fontSize: 12 }}>{i + 1}</Text>
+                  </View>
+                  <Text style={{ color: active ? colors.text : disabled ? colors.muted : colors.soft, fontWeight: "700", fontSize: 12.5 }}>{label}</Text>
                 </Pressable>
               );
             })}
@@ -316,19 +330,19 @@ function MovieBooking({ movie }) {
 
           {step === 1 ? (
             <>
-              <Card>
-                <SectionTitle>Data și sala</SectionTitle>
+              <Card style={{ padding: 18 }}>
+                <FieldLabel>Data</FieldLabel>
                 <DateChips value={showDate} today={now.today} onChange={setShowDate} />
                 {halls.length === 0 ? <Text style={{ color: colors.muted, marginTop: 8 }}>Nu mai sunt proiecții în ziua aleasă. Alege altă dată.</Text> : null}
                 {halls.map(({ hall: h, format, times }) => {
                   const active = show && show.hall === h.id && show.format === format;
                   return (
-                    <View key={`${h.id}${format}`} style={{ borderWidth: 1, borderColor: active ? colors.accent : colors.border, borderRadius: 12, padding: 12, marginTop: 10 }}>
-                      <Text style={{ color: colors.text, fontFamily: FONTS.heading, fontSize: 18 }}>
-                        {format} <Text style={{ color: colors.accent, fontSize: 14 }}>{FORMAT_PRICES[format]} RON</Text>
+                    <View key={`${h.id}${format}`} style={{ borderWidth: 1, borderColor: active ? colors.accent : colors.border, borderRadius: 12, padding: 16, marginTop: 12, backgroundColor: colors.inset }}>
+                      <Text style={{ color: colors.text, fontFamily: FONTS.heading, fontSize: 20 }}>
+                        {format}  <Text style={{ color: colors.soft, fontFamily: FONTS.bodyBold, fontSize: 14 }}>{FORMAT_PRICES[format]} RON</Text>
                       </Text>
-                      <Text style={{ color: colors.muted, fontSize: 12 }}>Sala {h.id} · {hallCapacity(h)} de locuri</Text>
-                      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
+                      <Text style={{ color: colors.muted, fontSize: 12.5, marginTop: 4 }}>Sala {h.id} · {hallCapacity(h)} de locuri</Text>
+                      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 16 }}>
                         {times.map((s) => {
                           const on = active && show.time === s.time;
                           return (
@@ -339,9 +353,9 @@ function MovieBooking({ movie }) {
                               accessibilityLabel={`${s.time} ${format} · Sala ${s.hall}`}
                               accessibilityState={{ selected: on }}
                               onPress={() => setPicked({ time: s.time, hall: s.hall })}
-                              style={{ borderWidth: 1, borderColor: on ? colors.accent : colors.chipBorder, backgroundColor: on ? colors.accent : colors.chipBg, borderRadius: 6, paddingVertical: 7, paddingHorizontal: 12 }}
+                              style={{ minHeight: 44, justifyContent: "center", borderWidth: 1, borderColor: on ? colors.accent : colors.borderStrong, backgroundColor: on ? colors.accent : colors.elevated, borderRadius: 8, paddingHorizontal: 15 }}
                             >
-                              <Text style={{ color: on ? "#000000" : colors.text, fontFamily: FONTS.headingMd, fontSize: 15 }}>{s.time}</Text>
+                              <Text style={{ color: on ? colors.onAccent : colors.text, fontFamily: FONTS.mono, fontWeight: "700", fontSize: 15 }}>{s.time}</Text>
                             </Pressable>
                           );
                         })}
@@ -352,7 +366,7 @@ function MovieBooking({ movie }) {
               </Card>
 
               {hall ? (
-                <Card>
+                <Card style={{ padding: 18 }}>
                   <SeatView hall={hall} seatId={selected.at(-1)?.id} poster={movie.poster} onPickBest={pickBest} note={aiNote} />
                   <SeatMap hall={hall} format={show.format} occupiedSeats={occupied} selectedIds={selectedIds} onToggleSeat={toggleSeat} />
                 </Card>
@@ -362,20 +376,20 @@ function MovieBooking({ movie }) {
 
           {step === 2 ? <SnackBar cart={cart} onChange={setCart} tier={member?.tier} people={selected.length} format={show?.format} /> : null}
 
-          {notice ? <Text accessibilityLiveRegion="polite" style={{ color: colors.bad, marginTop: 4, fontWeight: "700" }}>{notice}</Text> : null}
+          {notice ? <Text accessibilityLiveRegion="polite" style={{ alignSelf: "center", color: colors.bad, marginTop: 6, fontWeight: "700", textAlign: "center", borderWidth: 1, borderColor: colors.bad, borderRadius: 8, paddingVertical: 9, paddingHorizontal: 16, backgroundColor: colors.card }}>{notice}</Text> : null}
         </View>
       </ScrollView>
 
       {hall && step < 3 ? (
-        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: colors.card, borderTopWidth: 1, borderTopColor: colors.accent, padding: 14 }}>
+        <View style={{ position: "absolute", left: 10, right: 10, bottom: 10, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: 16, padding: 14, shadowColor: "#000000", shadowOpacity: 0.45, shadowRadius: 17, shadowOffset: { width: 0, height: 14 }, elevation: 10 }}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 10 }}>
             <View style={{ flex: 1, paddingRight: 10 }}>
-              <Text style={{ color: colors.muted, fontSize: 11, letterSpacing: 1 }}>{selected.length ? `LOCURILE TALE (${selected.length})` : "LOCURILE TALE"}</Text>
+              <Text style={{ color: colors.muted, fontFamily: FONTS.bodyBold, fontSize: 10.5, letterSpacing: 1.1 }}>{selected.length ? `LOCURILE TALE (${selected.length})` : "LOCURILE TALE"}</Text>
               <Text numberOfLines={1} style={{ color: colors.text, fontWeight: "700" }}>{selected.length ? selectedIds.join(", ") : `Alege până la ${MAX_SEATS_PER_ORDER} locuri`}</Text>
             </View>
             <View style={{ alignItems: "flex-end" }}>
-              <Text style={{ color: colors.muted, fontSize: 11, letterSpacing: 1 }}>{step === 1 ? "TOTAL BILETE" : "BILETE + SNACK BAR"}</Text>
-              <Text testID="subtotal" style={{ color: colors.accent, fontFamily: FONTS.heading, fontSize: 24 }}>{subtotal} RON</Text>
+              <Text style={{ color: colors.muted, fontFamily: FONTS.bodyBold, fontSize: 10.5, letterSpacing: 1.1 }}>{step === 1 ? "TOTAL BILETE" : "BILETE + SNACK BAR"}</Text>
+              <Text testID="subtotal" style={{ color: colors.text, fontFamily: FONTS.heading, fontSize: 22 }}>{subtotal} RON</Text>
             </View>
           </View>
           {step === 1 ? (

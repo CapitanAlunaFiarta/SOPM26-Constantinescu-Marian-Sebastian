@@ -105,8 +105,8 @@ export default function PaymentModal({
   );
 
   const inputStyle = {
-    borderWidth: 1, borderColor: colors.chipBorder, borderRadius: 8, padding: 13,
-    color: colors.text, backgroundColor: colors.elevated, marginTop: 10, fontFamily: FONTS.body
+    borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 13,
+    color: colors.text, backgroundColor: colors.inset, marginTop: 10, fontFamily: FONTS.body
   };
   const field = (key, placeholder, extra = {}) => (
     <View>
@@ -132,18 +132,18 @@ export default function PaymentModal({
       >
         <ScrollView
           keyboardShouldPersistTaps="handled"
-          style={{ backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: "90%", borderTopWidth: 2, borderTopColor: colors.accent }}
+          style={{ backgroundColor: colors.card, borderTopLeftRadius: 16, borderTopRightRadius: 16, maxHeight: "90%", borderWidth: 1, borderColor: colors.border }}
           contentContainerStyle={{ padding: 18 }}
         >
-          <Text style={{ color: colors.text, fontSize: 24, fontFamily: FONTS.heading, letterSpacing: 1.5, textTransform: "uppercase" }}>
+          <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 21, fontFamily: FONTS.heading }}>
             {stripe ? "Plată cu cardul (Stripe)" : "Plată securizată (simulată)"}
           </Text>
           {remaining !== null ? (
-            <Text testID="hold-timer" accessibilityLiveRegion="polite" style={{ color: remaining < 60000 ? colors.bad : colors.gold, fontWeight: "700", marginTop: 6 }}>
-              ⏱ Locurile sunt rezervate pentru tine încă {formatRemaining(remaining)}
+            <Text testID="hold-timer" accessibilityLiveRegion="polite" style={{ color: remaining < 60000 ? colors.bad : colors.accentText, fontWeight: "700", marginTop: 6 }}>
+              Locurile sunt rezervate pentru tine încă {formatRemaining(remaining)}
             </Text>
           ) : null}
-          <View style={{ marginTop: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12 }}>
+          <View style={{ marginTop: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 14, backgroundColor: colors.inset }}>
             {details.map(([label, value]) => line(label, value))}
             <View style={{ height: 6 }} />
             {line("Bilete", `${ticketsTotal} RON`)}
@@ -192,7 +192,7 @@ export default function PaymentModal({
           </View>
           {promoNote ? <Text style={{ color: promoNote.ok ? colors.ok : colors.bad, marginTop: 6 }}>{promoNote.text}</Text> : null}
 
-          <Text testID="pay-total" style={{ color: colors.accent, fontSize: 26, fontFamily: FONTS.heading, marginTop: 14 }}>
+          <Text testID="pay-total" style={{ color: colors.text, fontSize: 24, fontFamily: FONTS.heading, marginTop: 14 }}>
             Total: {finalTotal.toFixed(2)} RON
           </Text>
           <Text style={{ color: colors.muted, fontSize: 12, marginBottom: 14 }}>

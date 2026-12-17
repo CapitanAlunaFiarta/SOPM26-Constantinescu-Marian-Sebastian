@@ -5,12 +5,13 @@ import { Text } from "./T";
 import { useApp } from "../context/AppContext";
 import { Button } from "./ui";
 import { FONTS } from "../theme";
+import BrandLogo from "./BrandLogo";
 
 const SEGMENTS = [15, 5, 10, 15, 5, 10, 15, 5, 10, 15, 5, 10];
 const STEP = 360 / SEGMENTS.length;
 const SIZE = 260;
 const C = SIZE / 2;
-const R = 118;
+const R = 112;
 
 const point = (deg, radius) => {
   const rad = (deg * Math.PI) / 180;
@@ -55,30 +56,39 @@ export default function WheelModal({ visible, onClose }) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: "#000000cc", justifyContent: "center", padding: 20 }}>
-        <View style={{ backgroundColor: colors.card, borderRadius: 18, padding: 20, borderWidth: 1, borderColor: colors.border, alignItems: "center" }}>
-          <Text style={{ color: colors.text, fontFamily: FONTS.heading, fontSize: 24 }}>🎡 Roata Norocului</Text>
+        <View style={{ backgroundColor: colors.card, borderRadius: 16, padding: 20, borderWidth: 1, borderColor: colors.border, alignItems: "center" }}>
+          <Text style={{ color: colors.text, fontFamily: FONTS.heading, fontSize: 20 }}>Roata Norocului</Text>
           <Text style={{ color: colors.muted, fontSize: 13, marginTop: 4 }}>Câștigi 5%, 10% sau 15% reducere la comandă.</Text>
 
           <View style={{ marginTop: 16, width: SIZE, height: SIZE + 14, alignItems: "center" }}>
             <View style={{ position: "absolute", top: 0, zIndex: 2, width: 0, height: 0, borderLeftWidth: 11, borderRightWidth: 11, borderTopWidth: 22,
-              borderLeftColor: "transparent", borderRightColor: "transparent", borderTopColor: colors.accent }} />
+              borderLeftColor: "transparent", borderRightColor: "transparent", borderTopColor: "#ff751f" }} />
             <Animated.View testID="wheel" style={{ marginTop: 10, transform: [{ rotate }] }}>
               <Svg width={SIZE} height={SIZE}>
-                <Circle cx={C} cy={C} r={R + 8} fill="#2a2b30" />
+                <Circle cx={C} cy={C} r={R + 15} fill="#2c2d31" stroke="#5a5c61" strokeWidth={1.5} />
+                <Circle cx={C} cy={C} r={R + 3} fill="#0c0c0d" />
+                {SEGMENTS.map((_, i) => {
+                  const [dx, dy] = point(i * STEP + STEP / 2, R + 9);
+                  return <Circle key={`dot${i}`} cx={dx} cy={dy} r={2.6} fill="#e9e7e4" />;
+                })}
                 {SEGMENTS.map((p, i) => {
                   const [tx, ty] = point(i * STEP, R * 0.68);
                   return (
                     <G key={i}>
-                      <Path d={wedge(i)} fill={p === 15 ? "#ff6600" : i % 2 ? "#1b1c22" : "#3a3c44"} stroke="#0c0c0f" strokeWidth={1} />
-                      <SvgText x={tx} y={ty + 5} fill="#ffffff" fontSize={15} fontWeight="bold" textAnchor="middle" transform={`rotate(${i * STEP} ${tx} ${ty})`}>
+                      <Path d={wedge(i)} fill={p === 15 ? "#6e3514" : i % 2 ? "#1a1b1d" : "#232427"} stroke="#0c0c0d" strokeWidth={1} />
+                      <SvgText x={tx} y={ty + 5} fill={p === 15 ? "#b8642f" : "#8d8f93"} fontSize={15} fontWeight="900" fontFamily={FONTS.black} textAnchor="middle" transform={`rotate(${i * STEP} ${tx} ${ty})`}>
                         {`${p}%`}
                       </SvgText>
                     </G>
                   );
                 })}
-                <Circle cx={C} cy={C} r={26} fill="#0c0c0f" stroke="#ff6600" strokeWidth={2} />
+                <Circle cx={C} cy={C} r={30} fill="#0c0c0d" />
+                <Circle cx={C} cy={C} r={26} fill="#26272b" stroke="rgba(255,255,255,0.28)" strokeWidth={1} />
               </Svg>
             </Animated.View>
+            <View pointerEvents="none" style={{ position: "absolute", top: 10, left: 0, width: SIZE, height: SIZE, alignItems: "center", justifyContent: "center" }}>
+              <BrandLogo size={15} ink="#f1f0ee" />
+            </View>
           </View>
 
           <Text accessibilityLiveRegion="polite" testID="wheel-result" style={{ color: wheelToday && !busy ? colors.text : colors.muted, fontWeight: "800", fontSize: 17, marginTop: 12, textAlign: "center" }}>

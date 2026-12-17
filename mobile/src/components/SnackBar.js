@@ -26,17 +26,17 @@ function Menu({ menu, recommended, people, onAdd }) {
     <Card style={recommended ? { borderColor: colors.accent } : undefined}>
       <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
         <Text style={{ color: colors.text, fontFamily: FONTS.heading, fontSize: 18 }}>{menu.name}</Text>
-        <Text style={{ color: colors.accent, fontFamily: FONTS.heading, fontSize: 18 }}>{menu.price} RON</Text>
+        <Text style={{ color: colors.accentText, fontFamily: FONTS.heading, fontSize: 18 }}>{menu.price} RON</Text>
       </View>
       <Text style={{ color: colors.muted, fontSize: 13, marginTop: 2 }}>{menu.description}</Text>
       <Text style={{ color: colors.text, fontSize: 12, fontWeight: "700", marginTop: 2 }}>Economisești {menuValue(menu) - menu.price} RON</Text>
       {recommended ? (
-        <Text style={{ color: colors.accent, fontSize: 12, fontWeight: "700", marginTop: 4 }}>
+        <Text style={{ color: colors.accentText, fontSize: 12, fontWeight: "700", marginTop: 4 }}>
           {people === 1 ? "Potrivit pentru locul ales" : `Potrivit pentru cele ${people} locuri alese`}
         </Text>
       ) : null}
       <Pressable accessibilityRole="button" onPress={() => setOpen((o) => !o)} style={{ marginTop: 8 }}>
-        <Text style={{ color: colors.blue, fontSize: 13, fontWeight: "700" }}>{open ? "▾" : "▸"} Alege gusturile</Text>
+        <Text style={{ color: colors.accentText, fontSize: 13, fontWeight: "700" }}>{open ? "▾" : "▸"} Alege gusturile</Text>
       </Pressable>
       {open
         ? menu.items.map(([type], i) => {
@@ -88,7 +88,7 @@ function Extras({ title, products, onAdd }) {
           <Text style={{ color: colors.text, flex: 1 }}>{p.name}</Text>
           <Pressable accessibilityRole="button" accessibilityLabel={`Adaugă ${p.name}`} onPress={() => onAdd({ type: "extra", id: p.id })}
             style={{ borderWidth: 1, borderColor: colors.accent, borderRadius: 6, paddingVertical: 5, paddingHorizontal: 10 }}>
-            <Text style={{ color: colors.accent, fontWeight: "700", fontSize: 12 }}>{p.price} RON +</Text>
+            <Text style={{ color: colors.accentText, fontWeight: "700", fontSize: 12 }}>{p.price} RON +</Text>
           </Pressable>
         </View>
       ))}
@@ -110,7 +110,7 @@ export default function SnackBar({ cart, onChange, tier = null, people = 1, form
   return (
     <View>
       {included ? (
-        <Card style={{ borderColor: colors.gold }}>
+        <Card style={{ borderColor: colors.accent }}>
           <Text style={{ color: colors.text, fontWeight: "700" }}>Popcornul, nachos și răcoritoarele sunt deja în biletul VIP.</Text>
           <Text style={{ color: colors.muted, marginTop: 4 }}>Le primești în lounge, cu 30 de minute înainte de film. De aici poți lua ceva în plus.</Text>
         </Card>
@@ -132,7 +132,7 @@ export default function SnackBar({ cart, onChange, tier = null, people = 1, form
           <SectionTitle>Coșul tău</SectionTitle>
           {lines.length > 0 ? (
             <Pressable accessibilityRole="button" onPress={() => onChange([])}>
-              <Text style={{ color: colors.accent, fontWeight: "700", marginBottom: 12 }}>Golește</Text>
+              <Text style={{ color: colors.accentText, fontWeight: "700", marginBottom: 12 }}>Golește</Text>
             </Pressable>
           ) : null}
         </View>
@@ -149,7 +149,7 @@ export default function SnackBar({ cart, onChange, tier = null, people = 1, form
         {tier && full > 0 ? (
           <Text style={{ color: colors.ok, marginTop: 6 }}>Card nivel {tier.level} (−{tier.snackPercent}%): −{memberPrice.snackDiscount} RON</Text>
         ) : null}
-        <Text testID="snacks-total" style={{ color: colors.accent, fontFamily: FONTS.heading, fontSize: 22, marginTop: 8 }}>Total snack bar: {total} RON</Text>
+        <Text testID="snacks-total" style={{ color: colors.text, fontFamily: FONTS.heading, fontSize: 20, marginTop: 8 }}>Total snack bar: {total} RON</Text>
         {!tier && full > 0 ? (
           <Text style={{ color: colors.muted, fontSize: 12, marginTop: 4 }}>Cu un cont gratuit ai cardul de membru și plătești {memberPrice.total} RON.</Text>
         ) : null}
@@ -163,7 +163,7 @@ function Qty({ label, name, onPress }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={name} onPress={onPress}
       style={{ width: 30, height: 30, borderRadius: 15, borderWidth: 1.5, borderColor: colors.accent, alignItems: "center", justifyContent: "center" }}>
-      <Text style={{ color: colors.accent, fontSize: 16, fontWeight: "800" }}>{label}</Text>
+      <Text style={{ color: colors.accentText, fontSize: 16, fontWeight: "800" }}>{label}</Text>
     </Pressable>
   );
 }

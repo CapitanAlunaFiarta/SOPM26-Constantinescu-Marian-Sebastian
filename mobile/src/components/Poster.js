@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Image, View } from "react-native";
-import { Text } from "./T";
+import BrandLogo from "./BrandLogo";
 import { useApp } from "../context/AppContext";
 
 export default function Poster({ movie, style }) {
@@ -8,8 +8,8 @@ export default function Poster({ movie, style }) {
   const [failed, setFailed] = useState(false);
   if (failed || !movie.poster) {
     return (
-      <View style={[{ backgroundColor: colors.border, alignItems: "center", justifyContent: "center" }, style]}>
-        <Text style={{ fontSize: 28 }}>🎬</Text>
+      <View style={[{ backgroundColor: colors.elevated, alignItems: "center", justifyContent: "center" }, style]}>
+        <BrandLogo size={22} ink={colors.muted} bar={colors.muted} />
       </View>
     );
   }

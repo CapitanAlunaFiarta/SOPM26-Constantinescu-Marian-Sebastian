@@ -16,7 +16,7 @@ export default function Trailer({ movie }) {
       accessibilityRole="button"
       accessibilityLabel={`Vezi trailerul ${movie.title} pe YouTube`}
       onPress={() => WebBrowser.openBrowserAsync(`https://www.youtube.com/watch?v=${id}`)}
-      style={({ pressed }) => ({ marginBottom: 18, borderRadius: 12, overflow: "hidden", borderWidth: 1, borderColor: colors.border, opacity: pressed ? 0.85 : 1 })}
+      style={({ pressed }) => ({ alignSelf: "stretch", borderRadius: 12, overflow: "hidden", borderWidth: 1, borderColor: colors.border, opacity: pressed ? 0.85 : 1 })}
     >
       <Image source={{ uri: `https://i.ytimg.com/vi/${id}/hqdefault.jpg` }} resizeMode="cover" style={{ width: "100%", aspectRatio: 16 / 9, backgroundColor: "#000000" }} />
       <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.25)" }}>

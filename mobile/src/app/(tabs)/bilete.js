@@ -47,7 +47,7 @@ export default function MyTicketsScreen() {
       contentContainerStyle={{ padding: 16, flexGrow: 1 }}
       ListHeaderComponent={
         <Card>
-          <Text style={{ color: colors.text, fontFamily: FONTS.heading, fontSize: 17, letterSpacing: 1, marginBottom: 8, textTransform: "uppercase" }}>Adaugă un bilet cumpărat pe alt dispozitiv</Text>
+          <Text style={{ color: colors.text, fontFamily: FONTS.heading, fontSize: 17, marginBottom: 12 }}>Adaugă un bilet cumpărat pe alt dispozitiv</Text>
           <TextInput
             testID="import-code"
             value={code}
@@ -56,7 +56,7 @@ export default function MyTicketsScreen() {
             placeholderTextColor={colors.muted}
             autoCapitalize="characters"
             autoCorrect={false}
-            style={{ borderWidth: 1, borderColor: colors.chipBorder, borderRadius: 8, padding: 13, color: colors.text, backgroundColor: colors.elevated, fontFamily: FONTS.body }}
+            style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 13, color: colors.text, backgroundColor: colors.inset, fontFamily: FONTS.body }}
           />
           <View style={{ marginTop: 10 }}>
             <Button testID="import-submit" title={busy ? "Se caută..." : "Adaugă"} onPress={importByCode} disabled={busy} />
@@ -66,19 +66,18 @@ export default function MyTicketsScreen() {
       }
       ListEmptyComponent={
         <View style={{ alignItems: "center", marginTop: 40 }}>
-          <Text style={{ fontSize: 48 }}>🎟️</Text>
           <Text style={{ color: colors.muted, textAlign: "center", marginTop: 8 }}>
             Nu ai niciun bilet încă. Alege un film din Program.
           </Text>
         </View>
       }
       renderItem={({ item }) => (
-        <Card style={{ borderLeftWidth: 4, borderLeftColor: colors.accent }}>
+        <Card>
           <Pressable accessibilityRole="button" onPress={() => router.push(`/bilet/${item.id}`)}>
-            <Text style={{ color: colors.text, fontSize: 22, fontFamily: FONTS.heading, textTransform: "uppercase" }}>{item.movieTitle}</Text>
-            <Text style={{ color: colors.accent, marginTop: 2, fontWeight: "700" }}>{item.format}{item.hall ? ` · Sala ${item.hall}` : ""} • {item.date} • {item.time}</Text>
+            <Text style={{ color: colors.text, fontSize: 18, fontFamily: FONTS.heading }}>{item.movieTitle}</Text>
+            <Text style={{ color: colors.accentText, marginTop: 2, fontWeight: "700" }}>{item.format}{item.hall ? ` · Sala ${item.hall}` : ""} • {item.date} • {item.time}</Text>
             <Text style={{ color: colors.muted, marginTop: 4 }}>Locuri: {item.seats}</Text>
-            <Text style={{ color: colors.muted, marginTop: 2 }}>{item.id}</Text>
+            <Text style={{ color: colors.muted, marginTop: 4, fontFamily: FONTS.mono, fontSize: 12 }}>{item.id}</Text>
           </Pressable>
           <View style={{ marginTop: 12, flexDirection: "row", gap: 10 }}>
             <View style={{ flex: 1 }}><Button title="Deschide" onPress={() => router.push(`/bilet/${item.id}`)} /></View>

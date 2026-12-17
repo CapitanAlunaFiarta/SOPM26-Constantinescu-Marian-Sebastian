@@ -165,7 +165,7 @@ export default function ScannerScreen() {
               <>
                 <Text
                   testID="scan-verdict"
-                  style={{ color: verdict.tone === "ok" ? colors.ok : colors.bad, fontSize: 26, fontFamily: FONTS.heading, letterSpacing: 1 }}
+                  style={{ color: verdict.tone === "ok" ? colors.ok : colors.bad, fontSize: 24, fontFamily: FONTS.heading }}
                 >
                   {verdict.icon}
                 </Text>
@@ -176,7 +176,7 @@ export default function ScannerScreen() {
                 </Text>
                 {fields && fields.film ? (
                   <View style={{ marginTop: 10 }}>
-                    <Text style={{ color: colors.text, fontFamily: FONTS.heading, fontSize: 22, textTransform: "uppercase" }}>{fields.film}</Text>
+                    <Text style={{ color: colors.text, fontFamily: FONTS.heading, fontSize: 20 }}>{fields.film}</Text>
                     <Text style={{ color: colors.text }}>{fields.format} • {fields.data} • {fields.ora}</Text>
                     <Text style={{ color: colors.text }}>Locuri: {fields.locuri}</Text>
                     <Text style={{ color: colors.muted, marginTop: 2 }}>{fields.id}</Text>

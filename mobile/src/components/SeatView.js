@@ -21,7 +21,7 @@ export default function SeatView({ hall, seatId, poster, onPickBest, note }) {
 
   return (
     <View accessibilityLabel="Unghiul de vizionare" style={{ marginBottom: 16 }}>
-      <View style={{ height: 150, borderRadius: 12, backgroundColor: "#050506", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+      <View style={{ height: 170, borderRadius: 12, backgroundColor: "#050506", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
         {poster ? (
           <Image testID="view-screen" source={{ uri: poster }} resizeMode="cover" style={{ width: "86%", aspectRatio: 2.39, borderRadius: 4, transform }} />
         ) : (
@@ -45,7 +45,7 @@ export default function SeatView({ hall, seatId, poster, onPickBest, note }) {
           <Text style={{ color: "#ffffff", fontWeight: "800", fontSize: 13 }}>✨ Alege locurile ideale (AI)</Text>
         </LinearGradient>
       </Pressable>
-      {note ? <Text style={{ color: colors.gold, marginTop: 10, fontWeight: "700", lineHeight: 19 }}>{note}</Text> : null}
+      {note ? <Text style={{ color: colors.accentText, marginTop: 10, fontWeight: "600", lineHeight: 19 }}>{note}</Text> : null}
     </View>
   );
 }

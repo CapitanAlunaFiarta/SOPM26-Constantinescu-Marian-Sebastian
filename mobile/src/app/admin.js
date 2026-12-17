@@ -82,8 +82,8 @@ export default function AdminScreen() {
   }
 
   const inputStyle = {
-    borderWidth: 1, borderColor: colors.chipBorder, borderRadius: 8, padding: 11, marginTop: 8,
-    color: colors.text, backgroundColor: colors.elevated, fontFamily: FONTS.body
+    borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 11, marginTop: 8,
+    color: colors.text, backgroundColor: colors.inset, fontFamily: FONTS.body
   };
   const setDraftField = (key) => (value) => setDraft((prev) => ({ ...prev, [key]: value }));
 
@@ -110,7 +110,7 @@ export default function AdminScreen() {
           <View key={m.title} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 6 }}>
             <Text style={{ color: colors.text, flex: 1 }}>{m.title}</Text>
             <Text style={{ color: colors.muted }}>{m.count} • </Text>
-            <Text style={{ color: colors.accent, fontWeight: "700" }}>{Number(m.revenue).toFixed(2)} RON</Text>
+            <Text style={{ color: colors.accentText, fontWeight: "700" }}>{Number(m.revenue).toFixed(2)} RON</Text>
           </View>
         ))}
       </Card>
@@ -124,7 +124,7 @@ export default function AdminScreen() {
             <View key={m.id} style={{ borderBottomWidth: 1, borderBottomColor: colors.border, paddingVertical: 10 }}>
               <View style={{ flexDirection: "row", alignItems: "center" }}>
                 <Text style={{ color: m.active ? colors.text : colors.muted, fontFamily: FONTS.heading, fontSize: 18, flex: 1 }}>
-                  {m.title} <Text style={{ color: colors.accent, fontSize: 13 }}>{m.duration ? `${m.duration} min` : ""}</Text>
+                  {m.title} <Text style={{ color: colors.accentText, fontSize: 13 }}>{m.duration ? `${m.duration} min` : ""}</Text>
                 </Text>
                 <Switch
                   accessibilityLabel={`${m.title} în program`}

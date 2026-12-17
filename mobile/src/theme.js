@@ -1,22 +1,25 @@
+import { Platform } from "react-native";
+
 export const FONTS = {
-  heading: "Oswald_700Bold",
-  headingMd: "Oswald_500Medium",
+  heading: "Montserrat_800ExtraBold",
+  headingMd: "Montserrat_700Bold",
   body: "Montserrat_500Medium",
   bodyBold: "Montserrat_700Bold",
-  black: "Montserrat_800ExtraBold"
+  black: "Montserrat_800ExtraBold",
+  mono: Platform.select({ ios: "Menlo", default: "monospace" })
 };
 
 export const PALETTES = {
   dark: {
-    mode: "dark", bg: "#070709", card: "#12131a", elevated: "#1b1d26", border: "rgba(255,255,255,0.1)",
-    text: "#ffffff", muted: "#9ba1b0", accent: "#ff6600", accent2: "#ff3300", onAccent: "#ffffff",
-    gold: "#ffb700", blue: "#00d2ff", ok: "#34d399", bad: "#ff6b6b", glow: "rgba(255,102,0,0.55)",
-    backdrop: "rgba(255,102,0,0.16)", chipBg: "rgba(255,255,255,0.05)", chipBorder: "rgba(255,255,255,0.2)"
+    mode: "dark", bg: "#000000", card: "#121212", elevated: "#1a1a1a", inset: "#000000",
+    border: "#262626", borderStrong: "#3a3a3a", text: "#fffdfd", soft: "#e4e2e2", muted: "#a3a3a3",
+    accent: "#ff751f", accentText: "#ff751f", onAccent: "#000000", ok: "#34d399", bad: "#ff5a52",
+    chipBg: "#000000", chipBorder: "#262626"
   },
   light: {
-    mode: "light", bg: "#f0f2f5", card: "#ffffff", elevated: "#f1f3f6", border: "rgba(0,0,0,0.1)",
-    text: "#1a1a1a", muted: "#4a5160", accent: "#ff6600", accent2: "#ff3300", onAccent: "#ffffff",
-    gold: "#b7791f", blue: "#0088aa", ok: "#15803d", bad: "#c0392b", glow: "rgba(255,102,0,0.35)",
-    backdrop: "rgba(255,102,0,0.1)", chipBg: "#f1f3f6", chipBorder: "rgba(0,0,0,0.25)"
+    mode: "light", bg: "#f5f4f3", card: "#ffffff", elevated: "#f1f0ef", inset: "#ffffff",
+    border: "#dddad8", borderStrong: "#b9b5b2", text: "#141414", soft: "#2b2b2b", muted: "#5f5c5a",
+    accent: "#ff751f", accentText: "#b84b07", onAccent: "#000000", ok: "#15803d", bad: "#c0271f",
+    chipBg: "#ffffff", chipBorder: "#dddad8"
   }
 };

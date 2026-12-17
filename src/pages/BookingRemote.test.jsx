@@ -1,101 +1,155 @@
 import React from "react";
-import { screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Routes, Route } from "react-router-dom";
 import { vi } from "vitest";
 import MovieDetailPage from "./MovieDetailPage";
 import { renderWithProviders } from "../test/renderWithProviders";
+import { freezeDate, goToPayment, payFor, pickSeats, signIn } from "../test/booking";
 
 const SIG = "0123456789abcdef01234567";
+const SLOT = "m11_h10_2026-12-17_17:15";
 
 vi.mock("../services/backend", () => ({
   BACKEND_URL: "https://api.test",
   fetchSlotSeats: vi.fn(async () => ["R1L1"]),
   createRemoteTicket: vi.fn(),
-  createHold: vi.fn(async () => ({ status: "ok", holdId: "H-1", expiresAt: Date.now() + 300000 })),
+  createHold: vi.fn(),
   releaseHold: vi.fn(),
   startCheckout: vi.fn(),
-  fetchMovies: vi.fn(async () => null),
-  fetchConfig: vi.fn(async () => ({ stripe: false })),
+  fetchProgram: vi.fn(async () => null),
+  fetchConfig: vi.fn(),
   fetchMyTickets: vi.fn(async () => null),
+  fetchLoyalty: vi.fn(async () => null),
+  spinWheelRemote: vi.fn(),
   authRequest: vi.fn(),
   refreshSession: vi.fn()
 }));
 
-import { createHold, createRemoteTicket, fetchSlotSeats } from "../services/backend";
+import { createHold, createRemoteTicket, fetchConfig, fetchLoyalty, fetchSlotSeats, releaseHold } from "../services/backend";
 
-function App() {
-  return (
+async function openFilm() {
+  const view = renderWithProviders(
     <Routes>
       <Route path="/film/:id" element={<MovieDetailPage />} />
-    </Routes>
+    </Routes>,
+    { route: "/film/11?ora=17:15&sala=10" }
   );
-}
-
-async function payFor(user) {
-  await user.click(screen.getByRole("button", { name: /AI Sweet-Spot/i }));
-  await user.click(screen.getByRole("button", { name: /CONTINUĂ SPRE SNACKS/i }));
-  await user.click(screen.getByRole("button", { name: /MERGI LA PLATĂ/i }));
-  const dialog = await screen.findByRole("dialog", { name: /Finalizare Plată/i });
-  await user.type(within(dialog).getByLabelText(/Adresa de Email/i), "sebi@unitbv.ro");
-  await user.type(within(dialog).getByLabelText(/Numele de pe card/i), "Sebi Constantinescu");
-  await user.type(within(dialog).getByLabelText(/Număr Card/i), "4521123456789010");
-  await user.type(within(dialog).getByLabelText(/Expirare/i), "12/39");
-  await user.type(within(dialog).getByLabelText(/CVV/i), "123");
-  await user.click(within(dialog).getByRole("button", { name: /CONFIRMĂ PLATA/i }));
+  await act(async () => {});
+  return view;
 }
 
 describe("rezervare cu server", () => {
   beforeEach(() => {
-    localStorage.clear();
+    vi.clearAllMocks();
+    freezeDate();
     createRemoteTicket.mockReset();
+    createHold.mockResolvedValue({ status: "ok", holdId: "H-1", expiresAt: Date.now() + 300000 });
+    fetchConfig.mockResolvedValue({ stripe: false, api: 2, reachable: true });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
   });
 
   it("marchează pe hartă locurile ocupate de pe server", async () => {
-    renderWithProviders(<App />, { route: "/film/1" });
+    await openFilm();
     expect(await screen.findByRole("button", { name: /Loc R1L1 .* ocupat$/ })).toBeDisabled();
-    expect(fetchSlotSeats).toHaveBeenCalled();
+    expect(fetchSlotSeats).toHaveBeenCalledWith(SLOT);
   });
 
-  it("folosește id-ul și semnătura emise de server în QR", async () => {
+  it("trimite comanda și folosește id-ul și semnătura emise de server în QR", async () => {
     createRemoteTicket.mockImplementation(async (payload) => ({
       status: "created",
-      ticket: { id: "NIII7-SERVERTEST", movieTitle: payload.movieTitle, seats: payload.seats.join(", "), sig: SIG }
+      ticket: { id: "NIII7-SERVERTEST", seats: payload.seats.join(", "), sig: SIG, price: 96, points: 0 }
     }));
     const user = userEvent.setup();
-    renderWithProviders(<App />, { route: "/film/1" });
+    await openFilm();
     await payFor(user);
 
     const success = await screen.findByRole("dialog", { name: /Bilet emis cu succes/i }, { timeout: 4000 });
     expect(within(success).getByTestId("ticket-code")).toHaveTextContent("NIII7-SERVERTEST");
     const qr = within(success).getByAltText(/Cod QR/i).getAttribute("src");
     expect(decodeURIComponent(qr)).toContain(`sig=${SIG}`);
-    expect(createRemoteTicket.mock.calls[0][0]).toMatchObject({ email: "sebi@unitbv.ro", format: "IMAX", holdId: "H-1" });
+    expect(createRemoteTicket.mock.calls[0][0]).toMatchObject({
+      slotKey: SLOT, seats: ["R7L19", "R7L20"], cart: [], email: "sebi@unitbv.ro", holdId: "H-1", expectedTotal: 96
+    });
   });
 
   it("nu emite bilet dacă serverul spune că locurile sunt luate", async () => {
-    createRemoteTicket.mockResolvedValue({ status: "conflict", seats: ["R4L6"] });
+    createRemoteTicket.mockResolvedValue({ status: "conflict", seats: ["R7L19"] });
     const user = userEvent.setup();
-    renderWithProviders(<App />, { route: "/film/1" });
+    await openFilm();
     await payFor(user);
 
-    expect(await screen.findByText(/Locurile R4L6 au fost luate între timp/, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await screen.findByText(/Locurile R7L19 au fost luate între timp/, {}, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: /Bilet emis cu succes/i })).toBeNull();
-    expect(JSON.parse(localStorage.getItem("cinema_tickets") || "[]")).toHaveLength(0);
+    expect(JSON.parse(localStorage.getItem("cinema_tickets"))).toHaveLength(0);
+    expect(screen.getAllByRole("button", { name: /selectat$/ })).toHaveLength(1);
+  });
+
+  it("rămâne la plată și explică dacă prețul s-a schimbat", async () => {
+    createRemoteTicket.mockResolvedValue({ status: "price_changed" });
+    const user = userEvent.setup();
+    await openFilm();
+    await payFor(user);
+    expect(await screen.findByRole("alert", {}, { timeout: 4000 })).toHaveTextContent(/Reducerea cardului tău s-a schimbat/);
   });
 
   it("nu deschide plata dacă locurile sunt rezervate de altcineva și arată cronometrul altfel", async () => {
-    createHold.mockResolvedValueOnce({ status: "conflict", seats: ["R4L6"] });
+    createHold.mockResolvedValueOnce({ status: "conflict", seats: ["R7L19"] });
     const user = userEvent.setup();
-    renderWithProviders(<App />, { route: "/film/1" });
-    await user.click(screen.getByRole("button", { name: /AI Sweet-Spot/i }));
-    await user.click(screen.getByRole("button", { name: /CONTINUĂ SPRE SNACKS/i }));
-    await user.click(screen.getByRole("button", { name: /MERGI LA PLATĂ/i }));
-    expect(await screen.findByText(/R4L6 tocmai au fost rezervate de altcineva/)).toBeInTheDocument();
-    expect(screen.queryByRole("dialog", { name: /Finalizare Plată/i })).toBeNull();
+    await openFilm();
+    await goToPayment(user);
+    expect(await screen.findByText(/R7L19 tocmai au fost rezervate de altcineva/)).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Plata" })).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: /CONTINUĂ SPRE SNACKS/i }));
-    await user.click(screen.getByRole("button", { name: /MERGI LA PLATĂ/i }));
+    await goToPayment(user);
     expect(await screen.findByText(/rezervate pentru tine încă [45]:\d\d/)).toBeInTheDocument();
+  });
+
+  it("eliberează locurile când clientul pleacă de la plată", async () => {
+    const user = userEvent.setup();
+    const { unmount } = await openFilm();
+    await goToPayment(user);
+    await user.click(await screen.findByRole("button", { name: /1 Locuri/ }));
+    expect(releaseHold).toHaveBeenCalledWith("H-1");
+
+    releaseHold.mockClear();
+    await goToPayment(user);
+    await screen.findByRole("form", { name: "Plata" });
+    unmount();
+    expect(releaseHold).toHaveBeenCalledWith("H-1");
+  });
+
+  it("folosește punctele contului pentru reducerea la snack bar", async () => {
+    signIn("Ana");
+    fetchLoyalty.mockResolvedValue({ name: "Ana", points: 400 });
+    const user = userEvent.setup();
+    await openFilm();
+    await pickSeats(user);
+    await user.click(screen.getByRole("button", { name: /Continuă spre snack bar/i }));
+    await user.click(screen.getByRole("button", { name: /Adaugă suc/ }));
+    expect(await screen.findByText(/Card nivel 2 \(−15%\)/)).toBeInTheDocument();
+    expect(screen.getByTestId("snacks-total")).toHaveTextContent("11.90 RON");
+  });
+
+  it("pe site-ul public oprește rezervările cât timp serverul este vechi", async () => {
+    vi.stubEnv("DEV", false);
+    fetchConfig.mockResolvedValue({ stripe: false, api: 1, reachable: true });
+    await openFilm();
+    await waitFor(() => expect(screen.getByText(/Rezervările online sunt oprite/)).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: /Continuă spre snack bar/i })).toBeDisabled();
+    expect(createHold).not.toHaveBeenCalled();
+  });
+
+  it("în dezvoltare, cu server vechi, comanda rămâne locală și nu atinge serverul", async () => {
+    fetchConfig.mockResolvedValue({ stripe: true, api: 1, reachable: true });
+    const user = userEvent.setup();
+    await openFilm();
+    await payFor(user);
+    await screen.findByRole("dialog", { name: /Bilet emis cu succes/i }, { timeout: 4000 });
+    expect(createHold).not.toHaveBeenCalled();
+    expect(createRemoteTicket).not.toHaveBeenCalled();
   });
 });

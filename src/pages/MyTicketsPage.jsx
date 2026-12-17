@@ -1,6 +1,7 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
-import { useCinema } from "../context/CinemaContext";
+import { ticketHall, useCinema } from "../context/CinemaContext";
+import { ron } from "../utils/money";
 
 export default function MyTicketsPage() {
   const navigate = useNavigate();
@@ -27,14 +28,15 @@ export default function MyTicketsPage() {
                 <span>
                   CINEMA <b>NIII7</b>
                 </span>
-                <span>{t.format || "PASS"}</span>
+                <span>{ticketHall(t)}</span>
               </div>
               <div className="ticket-body">
-                <h3 style={{ fontSize: "1.35rem" }}>{t.movie}</h3>
+                <h3>{t.movieTitle || t.movie}</h3>
                 <p className="ticket-meta">
                   {t.date} | {t.time}
                 </p>
                 <div className="ticket-seats-box">Locuri: {t.seats}</div>
+                {t.snacksText && <p className="ticket-snacks">{t.snacksText}</p>}
                 <p className="ticket-code">Cod bilet: {t.id}</p>
               </div>
               <div className="ticket-divider" />
@@ -46,7 +48,7 @@ export default function MyTicketsPage() {
                     style={{ width: "115px", height: "115px", display: "block" }}
                   />
                 </div>
-                <span className="scan-hint">{t.price} RON</span>
+                <span className="scan-hint">{ron(t.price)}</span>
               </div>
             </div>
           ))

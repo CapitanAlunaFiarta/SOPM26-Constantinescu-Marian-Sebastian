@@ -14,7 +14,7 @@ const MESSAGES = {
 export default function PaymentReturnPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const { recordBooking } = useCinema();
+  const { recordBooking, consumeWheel, refreshLoyalty } = useCinema();
   const [state, setState] = useState("loading");
   const [ticket, setTicket] = useState(null);
   const started = useRef(false);
@@ -39,10 +39,12 @@ export default function PaymentReturnPage() {
       sessionStorage.removeItem("niii7_pending_checkout");
       const t = serverTicketToWeb(res.ticket, { email: pending.email || "" });
       recordBooking(t, pending.slotKey || "", pending.seatIds || []);
+      if (pending.usedWheel) consumeWheel();
+      refreshLoyalty();
       setTicket(t);
       setState("done");
     });
-  }, [params, recordBooking]);
+  }, [params, recordBooking, consumeWheel, refreshLoyalty]);
 
   return (
     <main className="view-page">

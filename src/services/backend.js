@@ -27,31 +27,58 @@ export async function fetchSlotSeats(slotKey) {
   return res.ok && Array.isArray(res.data.seats) ? res.data.seats : [];
 }
 
-export async function createRemoteTicket(payload, token) {
-  const res = await request("/tickets", { method: "POST", body: JSON.stringify(payload), token });
-  if (res.offline) return { status: "offline" };
-  if (res.status === 201) return { status: "created", ticket: res.data.ticket };
+const ORDER_PROBLEMS = {
+  reward_unavailable: "reward",
+  price_changed: "price_changed",
+  show_closed: "show_closed",
+  hold_expired: "hold_expired"
+};
+
+function orderProblem(res) {
+  const known = ORDER_PROBLEMS[res.data?.error];
+  if (known) return { status: known };
   if (res.status === 409) return { status: "conflict", seats: res.data.seats || [] };
   if (res.status === 402) return { status: "payment_required" };
   return { status: "error" };
 }
 
-export async function fetchConfig() {
-  const res = await request("/config");
-  return res.ok ? res.data : { stripe: false };
+export async function createRemoteTicket(payload, token) {
+  const res = await request("/tickets", { method: "POST", body: JSON.stringify(payload), token });
+  if (res.offline) return { status: "offline" };
+  if (res.status === 201) return { status: "created", ticket: res.data.ticket };
+  return orderProblem(res);
 }
 
-export async function fetchMovies() {
-  const res = await request("/movies");
+export async function fetchConfig() {
+  const res = await request("/config");
+  return res.ok ? { stripe: false, api: 1, ...res.data, reachable: true } : { stripe: false, reachable: false };
+}
+
+export async function fetchProgram() {
+  const res = await request("/program");
   return res.ok && Array.isArray(res.data.movies) && res.data.movies.length > 0 ? res.data.movies : null;
+}
+
+export async function fetchLoyalty(token) {
+  const res = await request("/me/loyalty", { token });
+  return res.ok ? res.data : null;
+}
+
+export async function saveMemberName(token, name) {
+  const res = await request("/me/name", { method: "POST", body: JSON.stringify({ name }), token });
+  return Boolean(res.ok);
+}
+
+export async function spinWheelRemote(deviceId, token) {
+  const res = await request("/wheel/spin", { method: "POST", body: JSON.stringify({ deviceId }), token });
+  return res.ok ? { status: "ok", ...res.data } : { status: "error" };
 }
 
 export async function createHold(slotKey, seats) {
   const res = await request("/holds", { method: "POST", body: JSON.stringify({ slotKey, seats }) });
   if (res.offline) return { status: "offline" };
   if (res.status === 201) return { status: "ok", holdId: res.data.holdId, expiresAt: Date.parse(res.data.expiresAt) };
-  if (res.status === 409) return { status: "conflict", seats: res.data.seats || [] };
-  return { status: "error" };
+  return orderProblem(res);
 }
 
 export function releaseHold(holdId) {
@@ -63,8 +90,7 @@ export async function startCheckout(payload, token) {
   if (res.offline) return { status: "offline" };
   if (res.status === 201 && res.data.ticket) return { status: "created", ticket: res.data.ticket };
   if (res.status === 201) return { status: "redirect", url: res.data.url, sessionId: res.data.sessionId };
-  if (res.status === 409) return { status: "conflict", seats: res.data.seats || [] };
-  return { status: "error" };
+  return orderProblem(res);
 }
 
 export async function confirmCheckout(sessionId) {
@@ -83,8 +109,8 @@ const AUTH_ERRORS = {
   weak_password: "Parola trebuie să aibă cel puțin 6 caractere."
 };
 
-export async function authRequest(kind, email, password) {
-  const res = await request(`/auth/${kind}`, { method: "POST", body: JSON.stringify({ email, password }) });
+export async function authRequest(kind, email, password, name) {
+  const res = await request(`/auth/${kind}`, { method: "POST", body: JSON.stringify({ email, password, name }) });
   if (res.offline) return { error: "Fără conexiune la server." };
   if (res.ok) return { session: res.data.session };
   return { error: AUTH_ERRORS[res.data.error] || "Serverul nu a răspuns corect." };
@@ -125,7 +151,7 @@ export async function saveMovie(token, movie, id) {
     token
   });
   if (res.ok) return { status: "ok", movie: res.data.movie };
-  return { status: "error", error: res.data?.error || (res.offline ? "offline" : "server_error") };
+  return { status: "error", error: res.data?.error || (res.offline ? "offline" : "server_error"), details: res.data };
 }
 
 export async function validateRemote(id, sig) {

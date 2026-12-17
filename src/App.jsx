@@ -1,6 +1,5 @@
 import React, { useEffect } from "react";
 import { Routes, Route, useNavigate, useLocation } from "react-router-dom";
-import { useCinema } from "./context/CinemaContext";
 import Navbar from "./components/Navbar";
 import WheelModal from "./components/WheelModal";
 import HomePage from "./pages/HomePage";
@@ -13,18 +12,18 @@ import ValidateTicketPage from "./pages/ValidateTicketPage";
 import AdminPage from "./pages/AdminPage";
 import AccountPage from "./pages/AccountPage";
 import PaymentReturnPage from "./pages/PaymentReturnPage";
+import ClubPage from "./pages/ClubPage";
 
 function ScrollToTop() {
   const { pathname } = useLocation();
   useEffect(() => {
-    window.scrollTo(0, 0);
+    window.scrollTo({ top: 0, behavior: "instant" });
   }, [pathname]);
   return null;
 }
 
 export default function App() {
   const navigate = useNavigate();
-  const { fxClass } = useCinema();
 
   useEffect(() => {
     function handleKeyDown(e) {
@@ -39,7 +38,6 @@ export default function App() {
 
   return (
     <>
-      <div className={`fx-overlay ${fxClass}`} aria-hidden="true" />
       <Navbar />
       <ScrollToTop />
       <Routes>
@@ -52,9 +50,16 @@ export default function App() {
         <Route path="/validare" element={<ValidateTicketPage />} />
         <Route path="/admin" element={<AdminPage />} />
         <Route path="/cont" element={<AccountPage />} />
+        <Route path="/club" element={<ClubPage />} />
         <Route path="/plata" element={<PaymentReturnPage />} />
         <Route path="*" element={<HomePage />} />
       </Routes>
+      <footer className="footer">
+        <div className="footer-inner">
+          <span>Cinema NIII7 — Corpul N, Universitatea Transilvania din Brașov</span>
+          <span>© 2026 Cinema NIII7</span>
+        </div>
+      </footer>
       <WheelModal />
     </>
   );

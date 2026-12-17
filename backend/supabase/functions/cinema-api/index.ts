@@ -1,4 +1,9 @@
 import postgres from "npm:postgres@3.4.5";
+import {
+  AGE_RATINGS, API_VERSION, FORMAT_PRICES, HALLS, MAX_SEATS_PER_ORDER, MAX_SNACK_QTY, WHEEL_PERCENTS,
+  cartTotal, cinemaNow, computeDiscount, dateLabel, describeCart, isKnownPromo, isSeatInHall, isShowOpen,
+  parseShowKey, pointsFor, priceOrder, resolveCart, scheduleConflicts, showFormat, tierFor
+} from "./catalog.js";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 3, prepare: false });
 
@@ -14,22 +19,22 @@ const CORS = {
   "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS"
 };
 const ID_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+// Harta veche de 7 x 12 locuri, folosită încă de aplicația de telefon. Sălile noi sunt în catalog.js.
 const SEAT_RE = /^R([1-7])L([1-9]|1[0-2])$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const RETURN_URL_RE = /^(https?|exps?|niii7):\/\/\S{1,400}$/;
 const FORMATS = ["IMAX", "4DX", "VIP"];
+const MAX_NAME = 60;
+const DEVICE_RE = /^[0-9a-f]{24}$/;
 const PIN_WINDOW_MIN = 10;
 const PIN_MAX_FAILURES = 5;
 const HOLD_MINUTES = 5;
 const CHECKOUT_HOLD_MINUTES = 30;
-const MAX_SEATS = 8;
-const MAX_SNACK_QTY = 20;
 
 const SNACK_PRICES: Record<string, number> = { popcorn: 25, nachos: 22, soda: 12 };
 const SNACK_LABELS: Record<string, string> = { popcorn: "Popcorn", nachos: "Nachos", soda: "Suc" };
 const FORMAT_SURCHARGE: Record<string, number> = { IMAX: 0, "4DX": 10, VIP: 15 };
-const PERCENT_CODES = ["STUDENT20", "CORPULN", "VIP15", "NIII7PRO"];
 
 class HttpError extends Error {
   constructor(public status: number, public body: Record<string, unknown>) {
@@ -84,6 +89,8 @@ function publicTicket(row: Record<string, unknown>) {
     seats: (row.seats as string[]).join(", "),
     snacksText: row.snacks_text,
     price: Number(row.price),
+    hall: row.hall ?? null,
+    points: Number(row.points ?? 0),
     createdAt: row.created_at,
     usedAt: row.used_at
   };
@@ -116,10 +123,10 @@ async function readBody(req: Request) {
 const text = (v: unknown, max: number) =>
   typeof v === "string" && v.trim().length > 0 && v.length <= max ? v.trim() : null;
 
-function validSeats(seats: unknown): string[] | null {
-  if (!Array.isArray(seats) || seats.length < 1 || seats.length > MAX_SEATS) return null;
+function validSeats(seats: unknown, exists = (s: string) => SEAT_RE.test(s)): string[] | null {
+  if (!Array.isArray(seats) || seats.length < 1 || seats.length > MAX_SEATS_PER_ORDER) return null;
   if (new Set(seats).size !== seats.length) return null;
-  return seats.every((s) => typeof s === "string" && SEAT_RE.test(s)) ? (seats as string[]) : null;
+  return seats.every((s) => typeof s === "string" && exists(s)) ? (seats as string[]) : null;
 }
 
 function seatPrice(seat: string, format: string) {
@@ -131,9 +138,7 @@ function seatPrice(seat: string, format: string) {
 function computeOrderPrice(seats: string[], format: string, snacks: Record<string, number>, promo: string) {
   const ticketsTotal = seats.reduce((sum, s) => sum + seatPrice(s, format), 0);
   const snacksTotal = Object.keys(SNACK_PRICES).reduce((sum, k) => sum + snacks[k] * SNACK_PRICES[k], 0);
-  let discount = 0;
-  if (promo === "FREEVIP2") discount = Math.min(ticketsTotal, 150);
-  else if (PERCENT_CODES.includes(promo)) discount = Number(((ticketsTotal + snacksTotal) * 0.2).toFixed(2));
+  const discount = computeDiscount(promo, ticketsTotal, snacksTotal);
   return Math.max(0, Number((ticketsTotal + snacksTotal - discount).toFixed(2)));
 }
 
@@ -145,7 +150,82 @@ function describeSnacks(snacks: Record<string, number>) {
 type Order = {
   movieTitle: string; format: string; date: string; time: string; slotKey: string;
   email: string; seats: string[]; snacksText: string; price: number;
+  hall?: number; wheelId?: string;
 };
+
+type Showtime = { time: string; hall: number; format?: string };
+
+/** Proiecția din cheia nouă (film, sală, zi, oră), verificată în program. null = cheie veche. */
+async function loadShow(slotKey: unknown) {
+  const key = parseShowKey(slotKey);
+  if (!key) return null;
+  const rows = await sql`select title, showtimes from cinema.movies where id = ${key.movieId} and active`;
+  const show = ((rows[0]?.showtimes ?? []) as Showtime[]).find((s) => s.time === key.time && s.hall === key.hallId);
+  if (!show || !isShowOpen(key.isoDate, key.time, cinemaNow())) throw new HttpError(409, { error: "show_closed" });
+  return { ...key, title: rows[0].title as string, hall: HALLS[key.hallId], format: showFormat(HALLS[key.hallId], show.format) };
+}
+
+async function loyaltyPoints(userId: string) {
+  const rows = await sql`select coalesce(sum(points), 0)::int as points from cinema.tickets where user_id = ${userId}`;
+  return rows[0].points as number;
+}
+
+async function parseAnyOrder(body: Record<string, unknown>, user: User | null): Promise<Order> {
+  const show = await loadShow(body.slotKey);
+  if (!show) return parseOrder(body);
+
+  const email = text(body.email, 200);
+  if (!email || !EMAIL_RE.test(email)) throw new HttpError(400, { error: "invalid_fields" });
+  const seats = validSeats(body.seats, (s) => isSeatInHall(s, show.hall));
+  if (!seats) throw new HttpError(400, { error: "invalid_seats" });
+  const cart = resolveCart(body.cart ?? []);
+  if (!cart) throw new HttpError(400, { error: "invalid_snacks" });
+
+  const promo = typeof body.promo === "string" ? body.promo.trim().toUpperCase() : "";
+  const tier = user ? tierFor(await loyaltyPoints(user.id)) : null;
+  const wheelId = typeof body.wheelId === "string" && body.wheelId && !isKnownPromo(promo) ? body.wheelId : "";
+  let wheelPercent = 0;
+  if (wheelId) {
+    const spins = await sql`select percent from cinema.wheel_spins
+      where id = ${wheelId} and day = ${cinemaNow().today} and used_at is null`;
+    if (spins.length === 0) throw new HttpError(409, { error: "reward_unavailable" });
+    wheelPercent = spins[0].percent;
+  }
+
+  const price = priceOrder({
+    ticketsTotal: seats.length * FORMAT_PRICES[show.format],
+    snacksTotal: cartTotal(cart),
+    tier,
+    wheelPercent,
+    promo
+  });
+  // Clientul plătește exact suma pe care a văzut-o; altfel îi arătăm noul total.
+  if (typeof body.expectedTotal === "number" && Math.abs(body.expectedTotal - price.total) > 0.009) {
+    throw new HttpError(409, { error: "price_changed", total: price.total });
+  }
+  return {
+    movieTitle: show.title,
+    format: show.format,
+    hall: show.hall.id,
+    date: dateLabel(show.isoDate),
+    time: show.time,
+    slotKey: body.slotKey as string,
+    email,
+    seats,
+    snacksText: describeCart(cart, tier?.freeRefill ?? false),
+    price: price.total,
+    wheelId
+  };
+}
+
+/** Ține reducerea de la roată pentru rezervarea curentă. O rezervare expirată sau anulată o eliberează. */
+async function claimWheel(tx: typeof sql, wheelId: string, holdId: string) {
+  const rows = await tx`update cinema.wheel_spins w set hold_id = ${holdId}
+    where id = ${wheelId} and used_at is null and (hold_id = '' or hold_id = ${holdId}
+      or not exists (select 1 from cinema.holds h where h.id = w.hold_id and h.expires_at > now()))
+    returning id`;
+  if (rows.length === 0) throw new HttpError(409, { error: "reward_unavailable" });
+}
 
 function parseOrder(body: Record<string, unknown>): Order {
   const movieTitle = text(body.movieTitle, 120);
@@ -184,9 +264,15 @@ async function bookTicket(order: Order, opts: { holdId?: string; userId?: string
       const heldByOthers = await tx`select seat from cinema.held_seats
         where slot_key = ${order.slotKey} and seat = any(${order.seats}) and hold_id <> ${holdId}`;
       if (heldByOthers.length > 0) throw new HttpError(409, { error: "seats_taken", seats: heldByOthers.map((r) => r.seat) });
-      await tx`insert into cinema.tickets (id, movie_title, format, show_date, show_time, seats, snacks_text, price, email, slot_key, user_id, stripe_session)
-        values (${id}, ${order.movieTitle}, ${order.format}, ${order.date}, ${order.time}, ${order.seats}, ${order.snacksText},
-          ${order.price}, ${order.email}, ${order.slotKey}, ${opts.userId ?? null}, ${opts.stripeSession ?? null})`;
+      if (order.wheelId) {
+        // La plata cu cardul reducerea a fost deja ținută la /checkout, iar suma este deja încasată.
+        if (!opts.stripeSession) await claimWheel(tx as unknown as typeof sql, order.wheelId, holdId);
+        await tx`update cinema.wheel_spins set used_at = now() where id = ${order.wheelId}`;
+      }
+      const points = opts.userId ? pointsFor(order.price) : 0;
+      await tx`insert into cinema.tickets (id, movie_title, format, hall, show_date, show_time, seats, snacks_text, price, points, email, slot_key, user_id, stripe_session)
+        values (${id}, ${order.movieTitle}, ${order.format}, ${order.hall ?? null}, ${order.date}, ${order.time}, ${order.seats}, ${order.snacksText},
+          ${order.price}, ${points}, ${order.email}, ${order.slotKey}, ${opts.userId ?? null}, ${opts.stripeSession ?? null})`;
       for (const seat of order.seats) {
         await tx`insert into cinema.booked_seats (slot_key, seat, ticket_id) values (${order.slotKey}, ${seat}, ${id})`;
       }
@@ -222,10 +308,10 @@ async function gotrue(path: string, init: { method?: string; body?: unknown; tok
   return { status: res.status, ok: res.ok, data };
 }
 
-type User = { id: string; email: string; isAdmin: boolean };
+type User = { id: string; email: string; name: string; isAdmin: boolean };
 
 function toUser(u: Record<string, any>): User {
-  return { id: u.id, email: u.email, isAdmin: u.app_metadata?.role === "admin" };
+  return { id: u.id, email: u.email, name: String(u.user_metadata?.name ?? ""), isAdmin: u.app_metadata?.role === "admin" };
 }
 
 async function currentUser(req: Request): Promise<User | null> {
@@ -271,8 +357,14 @@ function credentials(body: Record<string, unknown> | null) {
 }
 
 async function register(req: Request) {
-  const { email, password } = credentials(await readBody(req));
-  const res = await gotrue("/admin/users", { method: "POST", admin: true, body: { email, password, email_confirm: true } });
+  const body = await readBody(req);
+  const { email, password } = credentials(body);
+  const name = text(body?.name, MAX_NAME);
+  const res = await gotrue("/admin/users", {
+    method: "POST",
+    admin: true,
+    body: { email, password, email_confirm: true, ...(name ? { user_metadata: { name } } : {}) }
+  });
   if (res.status === 422 || res.data?.error_code === "email_exists") throw new HttpError(409, { error: "email_taken" });
   if (!res.ok) throw new Error(`register failed ${res.status} ${JSON.stringify(res.data)}`);
   return login(email, password);
@@ -307,12 +399,48 @@ async function claimAdmin(req: Request) {
   return json({ user: toUser(res.data) });
 }
 
+async function myLoyalty(req: Request) {
+  const user = await requireUser(req);
+  return json({ name: user.name, points: await loyaltyPoints(user.id) });
+}
+
+async function saveName(req: Request) {
+  const user = await requireUser(req);
+  const name = text((await readBody(req))?.name, MAX_NAME);
+  if (!name) throw new HttpError(400, { error: "invalid_name" });
+  const res = await gotrue(`/admin/users/${user.id}`, { method: "PUT", admin: true, body: { user_metadata: { name } } });
+  if (!res.ok) throw new Error(`save name failed ${res.status}`);
+  return json({ user: toUser(res.data) });
+}
+
+/** O învârtire pe zi, pentru fiecare cont și fiecare dispozitiv. Serverul alege premiul. */
+async function spinWheel(req: Request) {
+  const body = await readBody(req);
+  const deviceId = body && typeof body.deviceId === "string" && DEVICE_RE.test(body.deviceId) ? body.deviceId : "";
+  if (!deviceId) throw new HttpError(400, { error: "invalid_device" });
+  const user = await currentUser(req);
+  const userId = user?.id ?? null;
+  const day = cinemaNow().today;
+  const result = (row: Record<string, unknown>, already: boolean) =>
+    json({ id: row.id, day, percent: row.percent, used: row.used_at !== null, already });
+  const existing = () => sql`select * from cinema.wheel_spins
+    where day = ${day} and (device_id = ${deviceId} or user_id = ${userId}::uuid)
+    order by used_at nulls last limit 1`;
+
+  const before = await existing();
+  if (before.length > 0) return result(before[0], true);
+  const percent = WHEEL_PERCENTS[crypto.getRandomValues(new Uint32Array(1))[0] % WHEEL_PERCENTS.length];
+  const created = await sql`insert into cinema.wheel_spins (id, day, device_id, user_id, percent)
+    values (${randomId("W-", 16)}, ${day}, ${deviceId}, ${userId}, ${percent}) on conflict do nothing returning *`;
+  return created.length > 0 ? result(created[0], false) : result((await existing())[0], true);
+}
+
 async function createTicket(req: Request) {
   const body = await readBody(req);
   if (!body) throw new HttpError(400, { error: "invalid_body" });
-  const order = parseOrder(body);
-  if (stripeKey() && order.price > 0) throw new HttpError(402, { error: "payment_required" });
   const user = await currentUser(req);
+  const order = await parseAnyOrder(body, user);
+  if (stripeKey() && order.price > 0) throw new HttpError(402, { error: "payment_required" });
   const row = await bookTicket(order, { holdId: typeof body.holdId === "string" ? body.holdId : "", userId: user?.id });
   return json({ ticket: await signedTicket(row) }, 201);
 }
@@ -320,7 +448,8 @@ async function createTicket(req: Request) {
 async function createHold(req: Request) {
   const body = await readBody(req);
   const slotKey = body && text(body.slotKey, 200);
-  const seats = body && validSeats(body.seats);
+  const show = slotKey ? await loadShow(slotKey) : null;
+  const seats = body && (show ? validSeats(body.seats, (s) => isSeatInHall(s, show.hall)) : validSeats(body.seats));
   if (!slotKey || !seats) throw new HttpError(400, { error: "invalid_fields" });
   const replace = typeof body.replace === "string" ? body.replace : "";
   const id = randomId("H-", 16);
@@ -411,19 +540,28 @@ function publicMovie(row: Record<string, any>) {
   return {
     id: row.id, title: row.title, genre: row.genre, format: row.format, rating: row.rating,
     desc: row.description, poster: row.poster, trailer: row.trailer, wiki: row.wiki, imdb: row.imdb,
-    times: row.times, active: row.active
+    times: row.times, active: row.active,
+    genres: row.genres, duration: row.duration, age: row.age, showtimes: row.showtimes
   };
 }
 
 async function listMovies(all: boolean) {
+  // /movies este lista aplicației de telefon: doar filmele care au și programul vechi (format + ore).
   const rows = all
     ? await sql`select * from cinema.movies order by id`
-    : await sql`select * from cinema.movies where active order by id`;
+    : await sql`select * from cinema.movies where active and format is not null and cardinality(times) > 0 order by id`;
+  return json({ movies: rows.map(publicMovie) });
+}
+
+async function listProgram() {
+  const rows = await sql`select * from cinema.movies where active and jsonb_array_length(showtimes) > 0 order by position, id`;
   return json({ movies: rows.map(publicMovie) });
 }
 
 function parseMovie(body: Record<string, unknown>, partial: boolean) {
   const out: Record<string, unknown> = {};
+  // Filmele noi vin cu proiecții pe săli; aplicația veche trimite format + ore.
+  const modern = body.showtimes !== undefined;
   const field = (key: string, column: string, max: number, required: boolean) => {
     if (body[key] === undefined) {
       if (required) throw new HttpError(400, { error: `invalid_${key}` });
@@ -435,12 +573,39 @@ function parseMovie(body: Record<string, unknown>, partial: boolean) {
     out[column] = v;
   };
   field("title", "title", 120, !partial);
-  field("genre", "genre", 40, !partial);
+  if (body.genres !== undefined) {
+    const genres = body.genres;
+    if (!Array.isArray(genres) || genres.length < 1 || genres.length > 5 || !genres.every((g) => text(g, 40))) {
+      throw new HttpError(400, { error: "invalid_genre" });
+    }
+    out.genres = [...new Set(genres.map((g: string) => g.trim()))];
+    out.genre = (out.genres as string[])[0];
+  } else {
+    field("genre", "genre", 40, !partial);
+  }
   field("desc", "description", 1000, false);
   field("poster", "poster", 500, false);
   field("trailer", "trailer", 500, false);
   if (out.poster && !/^https:\/\//.test(out.poster as string)) throw new HttpError(400, { error: "invalid_poster" });
-  if (body.format !== undefined || !partial) {
+  if (body.duration !== undefined) {
+    const d = body.duration;
+    if (!Number.isInteger(d) || (d as number) < 1 || (d as number) > 600) throw new HttpError(400, { error: "invalid_duration" });
+    out.duration = d;
+  }
+  if (body.age !== undefined) {
+    if (!AGE_RATINGS.includes(body.age as string)) throw new HttpError(400, { error: "invalid_age" });
+    out.age = body.age;
+  }
+  if (modern) {
+    const shows = body.showtimes;
+    const valid = Array.isArray(shows) && shows.length >= 1 && shows.length <= 12 &&
+      shows.every((s) => s && typeof s === "object" && TIME_RE.test(String(s.time)) && Number.isInteger(s.hall) && HALLS[s.hall] &&
+        (s.format === undefined || HALLS[s.hall].formats.includes(s.format)));
+    if (!valid) throw new HttpError(400, { error: "invalid_times" });
+    out.showtimes = (shows as Showtime[]).map(({ time, hall, format }) => ({ time, hall, format: showFormat(HALLS[hall], format) }));
+    if (!partial && body.rating === undefined) out.rating = "";
+  }
+  if (body.format !== undefined || (!partial && !modern)) {
     if (!FORMATS.includes(body.format as string)) throw new HttpError(400, { error: "invalid_format" });
     out.format = body.format;
   }
@@ -448,7 +613,7 @@ function parseMovie(body: Record<string, unknown>, partial: boolean) {
     if (typeof body.rating !== "string" || !/^(10|\d)(\.\d)?$/.test(body.rating)) throw new HttpError(400, { error: "invalid_rating" });
     out.rating = body.rating;
   }
-  if (body.times !== undefined || !partial) {
+  if (body.times !== undefined || (!partial && !modern)) {
     const times = body.times;
     if (!Array.isArray(times) || times.length < 1 || times.length > 12 || !times.every((t) => typeof t === "string" && TIME_RE.test(t))) {
       throw new HttpError(400, { error: "invalid_times" });
@@ -462,12 +627,33 @@ function parseMovie(body: Record<string, unknown>, partial: boolean) {
   return out;
 }
 
+/** Două filme nu pot rula în aceeași sală în același timp. */
+async function checkHalls(movie: Record<string, any>, id: number | null) {
+  if (movie.active === false || !movie.showtimes?.length) return;
+  const others = await sql`select title, duration, showtimes from cinema.movies where active and id <> ${id ?? 0}`;
+  const spread = (m: Record<string, any>, own: boolean) =>
+    (m.showtimes as { time: string; hall: number }[]).map((s) => ({ ...s, title: m.title, duration: m.duration, own }));
+  const clash = scheduleConflicts([...spread(movie, true), ...others.flatMap((m) => spread(m, false))])
+    .find((c: Record<string, any>) => c.first.own || c.second.own);
+  if (clash) {
+    throw new HttpError(409, {
+      error: "hall_conflict",
+      hall: clash.hall,
+      shows: [clash.first, clash.second].map((s: Record<string, any>) => `${s.title} (${s.time})`)
+    });
+  }
+}
+
+const movieColumns = (m: Record<string, unknown>) =>
+  sql((m.showtimes ? { ...m, showtimes: sql.json(m.showtimes as never) } : m) as Record<string, never>);
+
 async function createMovie(req: Request) {
   await requireAdmin(req);
   const body = await readBody(req);
   if (!body) throw new HttpError(400, { error: "invalid_body" });
   const movie = parseMovie(body, false);
-  const rows = await sql`insert into cinema.movies ${sql(movie)} returning *`;
+  await checkHalls(movie, null);
+  const rows = await sql`insert into cinema.movies ${movieColumns(movie)} returning *`;
   return json({ movie: publicMovie(rows[0]) }, 201);
 }
 
@@ -477,8 +663,10 @@ async function updateMovie(req: Request, id: number) {
   if (!body) throw new HttpError(400, { error: "invalid_body" });
   const patch = parseMovie(body, true);
   if (Object.keys(patch).length === 0) throw new HttpError(400, { error: "empty_patch" });
-  const rows = await sql`update cinema.movies set ${sql(patch)} where id = ${id} returning *`;
-  if (rows.length === 0) throw new HttpError(404, { error: "not_found" });
+  const current = await sql`select * from cinema.movies where id = ${id}`;
+  if (current.length === 0) throw new HttpError(404, { error: "not_found" });
+  if (patch.showtimes || patch.active || patch.duration) await checkHalls({ ...current[0], ...patch }, id);
+  const rows = await sql`update cinema.movies set ${movieColumns(patch)} where id = ${id} returning *`;
   return json({ movie: publicMovie(rows[0]) });
 }
 
@@ -513,11 +701,11 @@ async function createCheckout(req: Request) {
   if (!stripeKey()) throw new HttpError(503, { error: "stripe_not_configured" });
   const body = await readBody(req);
   if (!body) throw new HttpError(400, { error: "invalid_body" });
-  const order = parseOrder(body);
+  const user = await currentUser(req);
+  const order = await parseAnyOrder(body, user);
   const holdId = typeof body.holdId === "string" ? body.holdId : "";
   const returnUrl = typeof body.returnUrl === "string" && RETURN_URL_RE.test(body.returnUrl) ? body.returnUrl : "";
   if (!holdId || !returnUrl) throw new HttpError(400, { error: "invalid_fields" });
-  const user = await currentUser(req);
 
   const held = await sql`select count(*)::int as n from cinema.held_seats
     where hold_id = ${holdId} and slot_key = ${order.slotKey} and seat = any(${order.seats}) and expires_at > now()`;
@@ -528,6 +716,7 @@ async function createCheckout(req: Request) {
     return json({ ticket: await signedTicket(row) }, 201);
   }
 
+  if (order.wheelId) await claimWheel(sql, order.wheelId, holdId);
   await sql`update cinema.holds set expires_at = now() + make_interval(mins => ${CHECKOUT_HOLD_MINUTES}) where id = ${holdId}`;
   await sql`update cinema.held_seats set expires_at = now() + make_interval(mins => ${CHECKOUT_HOLD_MINUTES}) where hold_id = ${holdId}`;
 
@@ -537,7 +726,7 @@ async function createCheckout(req: Request) {
     "line_items[0][quantity]": "1",
     "line_items[0][price_data][currency]": "ron",
     "line_items[0][price_data][unit_amount]": String(Math.round(order.price * 100)),
-    "line_items[0][price_data][product_data][name]": `${order.movieTitle} [${order.format}]`,
+    "line_items[0][price_data][product_data][name]": `${order.movieTitle} [${order.format}${order.hall ? `, sala ${order.hall}` : ""}]`,
     "line_items[0][price_data][product_data][description]": `${order.date}, ${order.time} — locuri ${order.seats.join(", ")}`,
     success_url: `${SELF_URL}/checkout/return?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${SELF_URL}/checkout/return?hold=${holdId}&canceled=1`,
@@ -594,9 +783,10 @@ async function route(req: Request) {
   const url = new URL(req.url);
   const path = url.pathname.replace(/^\/(functions\/v1\/)?cinema-api/, "") || "/";
   const m = req.method;
-  if (m === "GET" && path === "/config") return json({ stripe: Boolean(stripeKey()), holdMinutes: HOLD_MINUTES });
+  if (m === "GET" && path === "/config") return json({ stripe: Boolean(stripeKey()), holdMinutes: HOLD_MINUTES, api: API_VERSION });
   if (m === "GET" && path === "/slot") return getSlot(url);
   if (m === "GET" && path === "/movies") return listMovies(false);
+  if (m === "GET" && path === "/program") return listProgram();
   if (m === "POST" && path === "/holds") return createHold(req);
   if (m === "DELETE" && path.startsWith("/holds/")) return releaseHold(decodeURIComponent(path.slice(7)));
   if (m === "POST" && path === "/tickets") return createTicket(req);
@@ -611,6 +801,9 @@ async function route(req: Request) {
   if (m === "POST" && path === "/auth/refresh") return refresh(req);
   if (m === "GET" && path === "/me") return json({ user: await requireUser(req) });
   if (m === "GET" && path === "/me/tickets") return myTickets(req);
+  if (m === "GET" && path === "/me/loyalty") return myLoyalty(req);
+  if (m === "POST" && path === "/me/name") return saveName(req);
+  if (m === "POST" && path === "/wheel/spin") return spinWheel(req);
   if (m === "POST" && path === "/admin/claim") return claimAdmin(req);
   if (m === "GET" && path === "/admin/stats") return stats(req);
   if (m === "GET" && path === "/admin/movies") return requireAdmin(req).then(() => listMovies(true));

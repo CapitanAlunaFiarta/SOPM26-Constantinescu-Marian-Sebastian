@@ -1,140 +1,77 @@
-import React, { useState, useRef, useEffect } from "react";
+import React from "react";
+import { FORMAT_PRICES, HALLS, hallCapacity } from "../data/catalog";
+import { useCinema } from "../context/CinemaContext";
+import HallShows from "../components/HallShows";
+import ImaxScreenReveal, { LASER_RATIO, STANDARD_RATIO } from "../components/ImaxScreenReveal";
+import ImaxSoundMap from "../components/ImaxSoundMap";
 
-const BAR_COUNT = 12;
-const IDLE_HEIGHT = 20;
-const TEST_DURATION_MS = 2600;
+const HALL = HALLS[10];
+const SCREEN_WIDTH = 24;
+const IMAX_HEIGHT = SCREEN_WIDTH / LASER_RATIO;
+const STANDARD_HEIGHT = SCREEN_WIDTH / STANDARD_RATIO;
 
-function playSubBass() {
-  const AudioCtx = window.AudioContext || window.webkitAudioContext;
-  if (!AudioCtx) return null;
-  const ctx = new AudioCtx();
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = "sine";
-  osc.frequency.setValueAtTime(55, ctx.currentTime);
-  osc.frequency.exponentialRampToValueAtTime(110, ctx.currentTime + 1.2);
-  osc.frequency.exponentialRampToValueAtTime(42, ctx.currentTime + 2.4);
-  gain.gain.setValueAtTime(0.01, ctx.currentTime);
-  gain.gain.linearRampToValueAtTime(0.28, ctx.currentTime + 0.5);
-  gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 2.5);
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start();
-  osc.stop(ctx.currentTime + 2.5);
-  return ctx;
+const FILM_NOTES = {
+  9: "filmat integral cu camere IMAX",
+  11: "filmat parțial cu camere IMAX"
+};
+
+/** Siluetă cu înălțimea dată în metri; în desen, 1 m = 10 unități. */
+function Person({ x, height }) {
+  const h = height * 10;
+  return (
+    <g className="scale-person" transform={`translate(${x} ${200 - h}) scale(${h / 100})`}>
+      <circle cx="0" cy="8" r="8" />
+      <path d="M-14 30a11 11 0 0 1 11-11h6a11 11 0 0 1 11 11v26a4 4 0 0 1-7 0V36h-1v60a5 5 0 0 1-10 0V62a1 1 0 0 0-2 0v34a5 5 0 0 1-9 0V36h-1v20a4 4 0 0 1-8 0z" transform="translate(1.5 0)" />
+    </g>
+  );
+}
+
+function ScaleSection() {
+  const top = 190 - IMAX_HEIGHT * 10;
+  const standardTop = 190 - STANDARD_HEIGHT * 10;
+
+  return (
+    <section className="hall-section hall-split" aria-labelledby="scale-title">
+      <svg className="scale-drawing" viewBox="0 0 312 216" aria-hidden="true">
+        <rect className="scale-screen" x="30" y={top} width="240" height={IMAX_HEIGHT * 10} />
+        <rect className="scale-standard" x="30" y={standardTop} width="240" height={STANDARD_HEIGHT * 10} />
+        <text x="150" y={standardTop + 15} textAnchor="middle">2.39:1, {Math.round(STANDARD_HEIGHT)} m</text>
+        <text className="is-strong" x="150" y={top + 17} textAnchor="middle">IMAX 1.43:1, {Math.round(IMAX_HEIGHT)} m</text>
+        <path className="scale-line" d={`M282 ${top}V190M278 ${top}h8M278 190h8`} />
+        <path className="scale-ground" d="M0 200H312" />
+        <Person x={116} height={1.78} />
+        <Person x={128} height={1.65} />
+        <Person x={138} height={1.2} />
+      </svg>
+      <div>
+        <h2 id="scale-title">Cât un bloc cu cinci etaje</h2>
+        <p className="hall-text">
+          Ecranul din sala 10 are {SCREEN_WIDTH} m lățime și aproape {Math.round(IMAX_HEIGHT)} m înălțime. Oamenii din desen sunt la aceeași scară.
+        </p>
+        <p className="hall-text">
+          Cu un singur proiector, imaginea s-ar opri la 1.90:1. Cele două proiectoare laser 4K umplu ecranul până sus.
+        </p>
+      </div>
+    </section>
+  );
 }
 
 export default function ImaxPage() {
-  const [isImaxExpanded, setIsImaxExpanded] = useState(false);
-  const [eqHeights, setEqHeights] = useState(Array(BAR_COUNT).fill(IDLE_HEIGHT));
-  const [isTestingSound, setIsTestingSound] = useState(false);
-  const intervalRef = useRef(null);
-  const timeoutRef = useRef(null);
-  const audioCtxRef = useRef(null);
-
-  function stopSoundTest() {
-    clearInterval(intervalRef.current);
-    clearTimeout(timeoutRef.current);
-    intervalRef.current = null;
-    timeoutRef.current = null;
-    if (audioCtxRef.current) {
-      audioCtxRef.current.close().catch(() => {});
-      audioCtxRef.current = null;
-    }
-  }
-
-  useEffect(() => stopSoundTest, []);
-
-  function triggerImaxSoundTest() {
-    if (isTestingSound) return;
-    setIsTestingSound(true);
-
-    try {
-      audioCtxRef.current = playSubBass();
-    } catch {
-      audioCtxRef.current = null;
-    }
-
-    intervalRef.current = setInterval(() => {
-      setEqHeights(
-        Array.from({ length: BAR_COUNT }, () => Math.floor(Math.random() * 80) + IDLE_HEIGHT)
-      );
-    }, 120);
-
-    timeoutRef.current = setTimeout(() => {
-      stopSoundTest();
-      setEqHeights(Array(BAR_COUNT).fill(IDLE_HEIGHT));
-      setIsTestingSound(false);
-    }, TEST_DURATION_MS);
-  }
+  const { formatPrice } = useCinema();
 
   return (
-    <main className="view-page">
-      <div className="exp-hero imax-hero">
-        <span className="tag-imax">TEHNOLOGIE NEXT-GEN</span>
-        <h1>
-          EXPERIENȚA <span>IMAX® LASER</span>
-        </h1>
+    <main className="view-page hall-page">
+      <header className="hall-intro">
+        <h1>IMAX cu laser</h1>
         <p>
-          Ecran gigant de 24 metri lățime, proiecție dublă 4K Laser și acustică calibrată cu laser în Corpul N.
+          Două proiectoare laser 4K și un ecran care îți umple privirea de jos până sus. Sala 10 are {hallCapacity(HALL)} de locuri, iar biletul costă {formatPrice(FORMAT_PRICES.IMAX)}.
         </p>
-      </div>
-
-      <div className="exp-grid">
-        <div className="exp-card">
-          <h3>
-            <i className="fa-solid fa-maximize" aria-hidden="true" /> COMPARATOR INTERACTIV DE IMAGINE
-          </h3>
-          <p>În IMAX vezi cu până la 26% mai multă imagine față de un cinema standard:</p>
-          <div className={`aspect-demo ${isImaxExpanded ? "imax-expanded" : ""}`}>
-            <div className="aspect-bars">BANDĂ NEAGRĂ (CINEMA STANDARD 2.39:1)</div>
-            <div className="aspect-image">
-              <span>{isImaxExpanded ? "CADRU EXTINS IMAX 1.90:1 ACTIV!" : "CADRU STANDARD 2.39:1"}</span>
-            </div>
-            <div className="aspect-bars">BANDĂ NEAGRĂ (CINEMA STANDARD 2.39:1)</div>
-          </div>
-          <div className="sim-controls">
-            <button
-              type="button"
-              className="btn-cancel"
-              onClick={() => setIsImaxExpanded(false)}
-            >
-              Mod Standard (2.39:1)
-            </button>
-            <button
-              type="button"
-              className="btn-cinema"
-              onClick={() => setIsImaxExpanded(true)}
-            >
-              Activează IMAX (1.90:1)
-            </button>
-          </div>
-        </div>
-
-        <div className="exp-card">
-          <h3>
-            <i className="fa-solid fa-volume-high" aria-hidden="true" /> TEST ACUSTIC SUB-BASS IMAX 12.1
-          </h3>
-          <p>
-            Simte frecvențele joase generate prin <b>Web Audio API</b>:
-          </p>
-          <div className="eq-visualizer">
-            {eqHeights.map((h, i) => (
-              <div key={i} className="eq-bar" style={{ height: `${h}%` }} />
-            ))}
-          </div>
-          <button
-            type="button"
-            className="btn-cinema"
-            style={{ width: "100%", marginTop: "20px" }}
-            disabled={isTestingSound}
-            onClick={triggerImaxSoundTest}
-          >
-            <i className="fa-solid fa-wave-square" aria-hidden="true" />{" "}
-            {isTestingSound ? "CALIBRARE SUB-BASS..." : "DECLANȘEAZĂ TESTUL AUDIO IMAX"}
-          </button>
-        </div>
-      </div>
+        <a className="btn-cinema" href="#filme">Alege o oră</a>
+      </header>
+      <ImaxScreenReveal />
+      <ScaleSection />
+      <ImaxSoundMap />
+      <HallShows format="IMAX" notes={FILM_NOTES} />
     </main>
   );
 }

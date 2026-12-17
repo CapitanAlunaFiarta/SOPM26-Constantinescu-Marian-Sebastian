@@ -1,20 +1,34 @@
 import React, { useState, useRef, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-import { GENRES, TIME_SLOTS } from "../data/moviesData";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { FORMATS, HALLS, dateLabel, isShowOpen } from "../data/catalog";
 import { useCinema } from "../context/CinemaContext";
+import DatePicker from "../components/DatePicker";
 import MovieCard from "../components/MovieCard";
 
 const ZOOM_DURATION_MS = 420;
 
+const FORMAT_TABS = [{ id: "all", label: "Toate" }, ...FORMATS.map((f) => ({ id: f, label: f }))];
+
+/** Fără diacritice și majuscule, ca „avengers” să găsească „Avengers: Doomsday”. */
+const plain = (text) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+
 export default function HomePage() {
   const navigate = useNavigate();
-  const { movies, setIsZooming } = useCinema();
+  const { movies, setIsZooming, now, showDate, setShowDate } = useCinema();
+  const [params, setParams] = useSearchParams();
 
-  const [selectedGenre, setSelectedGenre] = useState("all");
-  const [selectedFormat, setSelectedFormat] = useState("all");
-  const [selectedTime, setSelectedTime] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const zoomTimerRef = useRef(null);
+
+  const selectedFormat = FORMATS.includes(params.get("format")) ? params.get("format") : "all";
+  const setSelectedFormat = (id) =>
+    setParams(id === "all" ? {} : { format: id }, { replace: true, preventScrollReset: true });
+
+  const programRef = useRef(null);
+  const openedWithFormat = useRef(selectedFormat !== "all");
+  useEffect(() => {
+    if (openedWithFormat.current) programRef.current?.scrollIntoView?.();
+  }, []);
 
   useEffect(
     () => () => {
@@ -24,24 +38,29 @@ export default function HomePage() {
     [setIsZooming]
   );
 
-  function handleOpenMovie(movieId) {
+  function handleOpenMovie(movie, show) {
     if (zoomTimerRef.current) return;
     setIsZooming(true);
     zoomTimerRef.current = setTimeout(() => {
       zoomTimerRef.current = null;
       setIsZooming(false);
-      navigate(`/film/${movieId}`);
+      const query = show ? `?${new URLSearchParams({ ora: show.time, sala: show.hall })}` : "";
+      navigate(`/film/${movie.id}${query}`);
     }, ZOOM_DURATION_MS);
   }
 
-  const normalizedQuery = searchQuery.trim().toLowerCase();
-  const filteredMovies = movies.filter((movie) => {
-    const matchGenre = selectedGenre === "all" || movie.genre === selectedGenre;
-    const matchFormat = selectedFormat === "all" || movie.format === selectedFormat;
-    const matchTime = selectedTime === "all" || movie.times.includes(selectedTime);
-    const matchSearch = movie.title.toLowerCase().includes(normalizedQuery);
-    return matchGenre && matchFormat && matchTime && matchSearch;
-  });
+  const query = plain(searchQuery);
+
+  const results = movies
+    .filter((m) => plain(m.title).includes(query))
+    .map((movie) => ({
+      movie,
+      shows: movie.showtimes.filter(
+        (s) => isShowOpen(showDate, s.time, now) && (selectedFormat === "all" || s.format === selectedFormat)
+      )
+    }))
+    .filter(({ shows }) => shows.length > 0 || selectedFormat === "all")
+    .sort((a, b) => (b.shows.length > 0) - (a.shows.length > 0));
 
   return (
     <main className="view-page">
@@ -49,104 +68,79 @@ export default function HomePage() {
         <div className="hero-overlay" />
         <div className="hero-content">
           <div className="hero-tags">
-            <span className="tag-imax">EXCLUSIV ÎN IMAX LASER 3D</span>
-            <span className="tag-imax" style={{ background: "#ff3366", color: "#fff" }}>
-              SALA 4DX EXTREME
-            </span>
-            <span className="tag-imax" style={{ background: "#1b1d26", color: "#ffb700" }}>
-              <i className="fa-solid fa-circle-dot fa-beat" aria-hidden="true" /> SUNET 12.1 CANALE
-            </span>
+            <span className="tag-imax">Exclusiv în IMAX</span>
+            <span className="tag-imax tag-plain">Sală 4DX</span>
+            <span className="tag-imax tag-plain">Sunet 12.1 canale</span>
           </div>
-          <h1 className="hero-title">DUNE: PART TWO</h1>
+          <h1 className="hero-title">DUNE: PART THREE</h1>
           <p className="hero-subtitle">
             Trăiește experiența supremă în Corpul N Brașov. Cel mai mare ecran curbat, efecte ambientale 4DX și fotolii VIP din piele complet rabatabile.
           </p>
           <div className="hero-btns">
-            <button
-              type="button"
-              className="btn-cinema"
-              onClick={() => handleOpenMovie(movies[0]?.id || 1)}
-            >
-              <i className="fa-solid fa-play" aria-hidden="true" /> REZERVĂ BILETE ACUM
+            <button type="button" className="btn-cinema" onClick={() => movies[0] && handleOpenMovie(movies[0])}>
+              Rezervă bilete
             </button>
-            <button
-              type="button"
-              className="btn-outline-cc"
-              onClick={() => navigate("/imax")}
-            >
-              <i className="fa-solid fa-expand" aria-hidden="true" /> DESCOPERĂ SALA IMAX
+            <button type="button" className="btn-outline-cc" onClick={() => navigate("/imax")}>
+              Descoperă sala IMAX
             </button>
           </div>
         </div>
       </section>
 
-      <div className="genre-tabs-bar" role="tablist" aria-label="Filtrare după gen">
-        {GENRES.map((g) => (
-          <button
-            key={g.id}
-            type="button"
-            role="tab"
-            aria-selected={selectedGenre === g.id}
-            className={`genre-tab ${selectedGenre === g.id ? "active" : ""}`}
-            onClick={() => setSelectedGenre(g.id)}
-          >
-            <i className={`fa-solid ${g.icon}`} aria-hidden="true" /> {g.label}
-          </button>
-        ))}
+      <div className="section-title-row" ref={programRef}>
+        <h2>Program filme</h2>
+        <span className="result-count">
+          {results.length} {results.length === 1 ? "film" : "filme"}
+        </span>
       </div>
 
       <div className="filter-bar">
-        <div className="filter-title">
-          <i className="fa-solid fa-fire" aria-hidden="true" /> FILTREAZĂ EXPERIENȚA CINEMA ({filteredMovies.length})
-        </div>
         <div className="filters-container">
-          <div className="search-box">
-            <i className="fa-solid fa-magnifying-glass" aria-hidden="true" />
-            <input
-              type="text"
-              aria-label="Caută film"
-              placeholder="Caută film..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
+          <div className="filter-group">
+            <label className="field-label" htmlFor="filter-search">Titlul filmului</label>
+            <div className="search-box">
+              <i className="fa-solid fa-magnifying-glass" aria-hidden="true" />
+              <input
+                id="filter-search"
+                type="text"
+                placeholder="Ex: Dune, Avengers, Minions..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
           </div>
 
-          <select
-            aria-label="Filtrează după sală"
-            value={selectedFormat}
-            onChange={(e) => setSelectedFormat(e.target.value)}
-          >
-            <option value="all">Toate Sălile (IMAX / 4DX / VIP)</option>
-            <option value="IMAX">Sala IMAX 3D Laser</option>
-            <option value="4DX">Sala 4DX Extreme Motion</option>
-            <option value="VIP">Sala VIP Luxury Lounge</option>
-          </select>
+          <div className="filter-group">
+            <DatePicker id="filter-date" label="Data" value={showDate} today={now.today} onChange={setShowDate} />
+          </div>
+        </div>
 
-          <select
-            aria-label="Filtrează după oră"
-            value={selectedTime}
-            onChange={(e) => setSelectedTime(e.target.value)}
-          >
-            <option value="all">Toate Orele</option>
-            {TIME_SLOTS.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
+        <div className="filter-group">
+          <span className="field-label">Format</span>
+          <div className="format-tabs-bar" role="group" aria-label="Filtrare: Format">
+            {FORMAT_TABS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                aria-pressed={selectedFormat === f.id}
+                className={`format-tab ${selectedFormat === f.id ? "active" : ""}`}
+                onClick={() => setSelectedFormat(f.id)}
+              >
+                {f.label}
+              </button>
             ))}
-          </select>
+          </div>
         </div>
       </div>
 
-      {filteredMovies.length === 0 ? (
-        <div className="location-section" style={{ textAlign: "center", marginBottom: "40px" }}>
-          <p style={{ fontSize: "1.1rem", color: "#9ba1b0" }}>
-            Nu există filme care să corespundă filtrelor selectate.
-          </p>
+      {results.length === 0 ? (
+        <div className="location-section is-message">
+          <p>Nu există proiecții pentru filtrele alese în {dateLabel(showDate).toLowerCase()}.</p>
         </div>
       ) : (
         <section className="movies-grid" aria-label="Lista de filme">
-          {filteredMovies.map((movie) => (
-            <MovieCard key={movie.id} movie={movie} onOpenMovie={handleOpenMovie} />
+          {results.map(({ movie, shows }) => (
+            <MovieCard key={movie.id} movie={movie} shows={shows} onOpenMovie={handleOpenMovie} />
           ))}
         </section>
       )}
@@ -154,10 +148,9 @@ export default function HomePage() {
       <section className="location-section">
         <div className="location-header">
           <div>
-            <h2>
-              <i className="fa-solid fa-map-location-dot" aria-hidden="true" /> LOCAȚIE CINEMA NIII7 BRAȘOV
-            </h2>
+            <h2>Cum ajungi la noi</h2>
             <p>Corpul N — Universitatea Transilvania (Lângă Modarom, Bulevardul Eroilor)</p>
+            <p>Multiplex cu {Object.keys(HALLS).length} săli: IMAX, 4DX, 3D, 2D și VIP Lounge.</p>
           </div>
           <div className="external-links">
             <a

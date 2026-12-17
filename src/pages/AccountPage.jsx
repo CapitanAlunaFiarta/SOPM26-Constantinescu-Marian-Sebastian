@@ -1,12 +1,14 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useCinema } from "../context/CinemaContext";
 import { claimAdmin } from "../services/backend";
 
 export default function AccountPage() {
   const navigate = useNavigate();
   const { session, authenticate, logout, syncAccountTickets, getToken, updateSessionUser } = useCinema();
-  const [mode, setMode] = useState("login");
+  const [params] = useSearchParams();
+  const [mode, setMode] = useState(params.get("nou") ? "register" : "login");
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [pin, setPin] = useState("");
@@ -27,9 +29,14 @@ export default function AccountPage() {
   const submit = (e) => {
     e.preventDefault();
     run(async () => {
-      const res = await authenticate(mode, email.trim(), password);
-      if (res.error) setNote({ ok: false, text: res.error });
-      else setPassword("");
+      const res = await authenticate(mode, email.trim(), password, mode === "register" ? name.trim() : undefined);
+      if (res.error) {
+        setNote({ ok: false, text: res.error });
+        return;
+      }
+      setPassword("");
+      // Contul nou aduce cardul de membru, deci îl arătăm imediat.
+      if (mode === "register" || params.has("card")) navigate("/club");
     });
   };
 
@@ -74,7 +81,7 @@ export default function AccountPage() {
             <h2>
               <i className="fa-solid fa-user" aria-hidden="true" /> {mode === "login" ? "INTRĂ ÎN CONT" : "CONT NOU"}
             </h2>
-            <p className="empty-note">Cu un cont, biletele cumpărate apar și în aplicația de pe telefon.</p>
+            <p className="empty-note">Contul este gratuit și vine cu un card de membru: ai reducere la snack bar de la prima comandă, iar biletele apar și în aplicația de pe telefon.</p>
             <div style={{ display: "flex", gap: 8, margin: "12px 0" }}>
               <button type="button" className={`format-pill ${mode === "login" ? "active-pill" : ""}`} onClick={() => setMode("login")}>
                 Autentificare
@@ -84,6 +91,12 @@ export default function AccountPage() {
               </button>
             </div>
             <form onSubmit={submit} noValidate>
+              {mode === "register" && (
+                <div className="input-group">
+                  <label htmlFor="acc-name">Nume (apare pe cardul de membru)</label>
+                  <input id="acc-name" type="text" autoComplete="name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+                </div>
+              )}
               <div className="input-group">
                 <label htmlFor="acc-email">Email</label>
                 <input id="acc-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -113,7 +126,10 @@ export default function AccountPage() {
               <strong>{session.user.email}</strong> {session.user.isAdmin && <span className="format-pill vip-pill">ADMINISTRATOR</span>}
             </p>
             <div className="admin-actions">
-              <button type="button" className="btn-cinema" onClick={sync} disabled={busy}>
+              <button type="button" className="btn-cinema" onClick={() => navigate("/club")}>
+                Cardul meu de membru
+              </button>
+              <button type="button" className="btn-cancel" onClick={sync} disabled={busy}>
                 Sincronizează biletele
               </button>
               {session.user.isAdmin && (

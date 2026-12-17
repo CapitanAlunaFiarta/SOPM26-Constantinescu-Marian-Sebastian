@@ -1,10 +1,14 @@
 # Cinema NIII7 Brașov — versiunea React
 
-Aplicație de rezervare bilete pentru Cinema NIII7 (Corpul N, Universitatea Transilvania Brașov), construită cu Vite, React 18 și React Router 6. Datele (bilete, încasări, locuri ocupate, temă) se păstrează în `localStorage`, nu există server.
+Aplicație de rezervare bilete pentru Cinema NIII7 (Corpul N, Universitatea Transilvania Brașov), construită cu Vite, React 18 și React Router 6. Datele (bilete, încasări, locuri ocupate, temă, card de membru) se păstrează în `localStorage`, iar comenzile trec prin serverul comun când acesta este disponibil.
 
 ## Backend comun
 
 Biletele, locurile ocupate și validarea de la intrare trec printr-un API Supabase ([`backend/`](backend/README.md)), folosit de site și de aplicația mobilă. Dacă serverul nu răspunde, site-ul continuă local, ca înainte.
+
+Sălile, prețurile, snack bar-ul, nivelurile de membru și premiile roții sunt definite o singură dată, în [`catalog.js`](backend/supabase/functions/cinema-api/catalog.js), folosit și de site, și de server.
+
+Site-ul are nevoie de versiunea 2 a API-ului (`GET /config` → `"api": 2`). Cât timp serverul publicat este mai vechi, `npm run dev` merge în mod demonstrativ (biletele rămân doar în browser), iar site-ul construit cu `npm run build` afișează programul, dar oprește rezervările. Pașii de publicare sunt în [`backend/README.md`](backend/README.md#publicare).
 
 ## Aplicația mobilă
 
@@ -19,7 +23,7 @@ npm run test:run
 npm run build
 ```
 
-Fișierele video cu trailere (`dune.mp4`, `interstellar.mp4`, `inception.mp4`, `avatar.mp4`, `oppenheimer.mp4`, `spiderman.mp4`, `the_batman.mp4`, `batman_dk.mp4`) se pun în folderul `public/`. Dacă un trailer lipsește, pagina filmului afișează un mesaj și un link de căutare.
+Fișierele video cu trailere (`dune.mp4`, `interstellar.mp4`, `inception.mp4`, `avatar.mp4`, `oppenheimer.mp4`, `spiderman.mp4`, `the_batman.mp4`, `batman_dk.mp4`) se pun în folderul `public/`. Sunt trailerele filmelor vechi; pentru cele din programul actual puneți fișierul în `public/` și calea lui în câmpul `trailer` din `moviesData.js`. Dacă un trailer lipsește, pagina filmului afișează un mesaj și un link de căutare.
 
 ## Variabile de mediu (opțional)
 
@@ -37,13 +41,18 @@ Copiază `.env.example` în `.env.local`. Aplicația funcționează și fără e
 
 ## Funcționalități
 
-- program filtrabil după gen, sală și oră, căutare după titlu
-- selectare locuri cu hartă accesibilă de la tastatură, „AI Sweet-Spot”, maximum 8 locuri pe comandă
+- 14 filme cu durată, rating de vârstă american (MPA) și proiecții pe săli; calendar pe 30 de zile, fără orele trecute
+- căutare după titlu (cu sau fără diacritice), filtre după dată și format
+- 11 săli: IMAX, VIP, 2 x 4DX, 3 mari și 4 mici (ultimele 7 pot rula și 2D, și 3D); fiecare tip are harta lui, iar prețul depinde de formatul proiecției
+- sălile mari sunt pentru orele de vârf și filmele populare, cele mici pentru restul; regula este scrisă în [`moviesData.js`](src/data/moviesData.js)
+- rezervare în 3 pași: locuri, snack bar, plată; câte un card pentru fiecare sală, cu planul ei la scară, hartă accesibilă de la tastatură (săgeți și Enter), maximum 8 locuri pe comandă
+- snack bar cu popcorn, nachos, sucuri, dulciuri și 4 meniuri; meniul potrivit este recomandat după numărul de locuri, iar la VIP se vinde doar ce nu este inclus în bilet
+- card de membru gratuit, odată cu contul: 1 punct la fiecare leu plătit și 3 niveluri (0 / 300 / 800 de puncte) cu 10% / 15% / 25% reducere la snack bar, refill gratuit de la nivelul 2 și 10% la bilete la nivelul 3
 - locuri ocupate deterministe pentru fiecare proiecție (film, sală, dată, oră), salvate după cumpărare
-- snacks, coduri promoționale (`STUDENT20`, `CORPULN`, `VIP15`, `NIII7PRO`, `FREEVIP2`), plată simulată cu validare și protecție la dublu-click
+- coduri promoționale (`STUDENT20`, `CORPULN`, `VIP15`, `NIII7PRO`, `FREEVIP2`), plată simulată cu validare și protecție la dublu-click
 - bilet cu cod unic, QR semnat, descărcare PNG, Google Calendar, fișier `.ics` cu alarmă, reminder prin notificări
 - pagina `/validare` verifică semnătura din QR și respinge datele modificate
-- Roata Norocului (3% jackpot, tasta `G`), panou admin la `Ctrl+Shift+A` cu resetare date
+- Roata Norocului (o învârtire pe zi, 5% / 10% / 15% aplicat automat comenzii, tasta `G`), panou admin la `Ctrl+Shift+A` cu resetare date
 - temă întunecată/luminoasă, conversie RON/EUR/USD, meteo și dată prin API-uri cu timeout și valori de rezervă
 
 ## Limitări cunoscute

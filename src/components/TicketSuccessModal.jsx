@@ -8,6 +8,8 @@ import {
 } from "../utils/calendarUtils";
 import { scheduleShowReminder } from "../utils/reminders";
 import { useModalA11y } from "../hooks/useModalA11y";
+import { ticketHall } from "../context/CinemaContext";
+import { pointsText } from "../utils/money";
 
 const CALENDAR_LOCATION =
   "Cinema NIII7, Corpul N, Universitatea Transilvania, Bulevardul Eroilor, Brașov";
@@ -22,7 +24,7 @@ export default function TicketSuccessModal({ ticket, onClose }) {
   if (!ticket) return null;
 
   const calendarTitle = `${ticket.movieTitle} (${ticket.format})`;
-  const calendarDesc = `Bilet Cinema NIII7 Brașov\nBilet: ${ticket.id}\nLocuri: ${ticket.seats}\nFormat: ${ticket.format}\nVizionare plăcută!`;
+  const calendarDesc = `Bilet Cinema NIII7 Brașov\nBilet: ${ticket.id}\nLocuri: ${ticket.seats}\nSala: ${ticketHall(ticket)}\nVizionare plăcută!`;
 
   async function handleDownloadPng() {
     if (!ticketRef.current || isDownloading) return;
@@ -30,7 +32,7 @@ export default function TicketSuccessModal({ ticket, onClose }) {
     setStatusMessage("");
     try {
       const canvas = await html2canvas(ticketRef.current, {
-        backgroundColor: "#0b0c10",
+        backgroundColor: "#0a0a0a",
         scale: 2,
         useCORS: true
       });
@@ -111,10 +113,15 @@ export default function TicketSuccessModal({ ticket, onClose }) {
         ref={dialogRef}
       >
         <div className="modal-header-cc">
-          <h2 style={{ color: "#2ecc71" }}>
+          <h2>
             <i className="fa-solid fa-circle-check" aria-hidden="true" /> BILET EMIS CU SUCCES!
           </h2>
           <p>Scanează codul QR sau adaugă evenimentul în calendar/reminder</p>
+          {ticket.earnedPoints > 0 && (
+            <p className="points-earned">
+              <i className="fa-solid fa-star" aria-hidden="true" /> +{pointsText(ticket.earnedPoints)} pe cardul de membru
+            </p>
+          )}
         </div>
 
         <div ref={ticketRef} id="ticket-to-download" className="vip-ticket-pass">
@@ -122,7 +129,7 @@ export default function TicketSuccessModal({ ticket, onClose }) {
             <span className="ticket-brand">
               CINEMA <b>NIII7</b> BRAȘOV
             </span>
-            <span className="ticket-type">{ticket.format} PASS</span>
+            <span className="ticket-type">{ticketHall(ticket)}</span>
           </div>
           <div className="ticket-body">
             <h3>{ticket.movieTitle}</h3>
@@ -130,11 +137,9 @@ export default function TicketSuccessModal({ ticket, onClose }) {
               {ticket.date} | Ora {ticket.time}
             </p>
             <div className="ticket-seats-box">
-              <span>
-                LOCURI ({ticket.format}): {ticket.seats}
-              </span>
+              <span>LOCURI: {ticket.seats}</span>
             </div>
-            <p className="ticket-snacks" style={{ marginTop: "8px", color: "#9ba1b0" }}>
+            <p className="ticket-snacks">
               {ticket.snacksText}
             </p>
             <p className="ticket-code" data-testid="ticket-code">
@@ -172,12 +177,11 @@ export default function TicketSuccessModal({ ticket, onClose }) {
           </button>
         </div>
 
-        <div className="notification-box" style={{ marginTop: "10px", width: "100%" }}>
+        <div className="notification-box">
           <button
             type="button"
             className="calendar-btn reminder-btn"
             disabled={reminderSet}
-            style={{ width: "100%" }}
             onClick={handleEnableReminder}
           >
             <i
@@ -192,7 +196,7 @@ export default function TicketSuccessModal({ ticket, onClose }) {
           {statusMessage}
         </p>
 
-        <div className="modal-buttons" style={{ flexDirection: "column", gap: "12px", marginTop: "15px" }}>
+        <div className="modal-buttons stacked">
           <button
             type="button"
             className="btn-cinema"

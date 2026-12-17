@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { isServerSig, verifyTicketParams } from "../utils/tickets";
 import { BACKEND_URL, validateRemote } from "../services/backend";
+import { ticketHall } from "../context/CinemaContext";
 
 const INVALID_MESSAGES = {
   missing: "Acest cod QR nu conține toate datele necesare unui bilet Cinema NIII7.",
@@ -50,7 +51,7 @@ export default function ValidateTicketPage() {
       valid: confirmed,
       reason: remote.status === "ok" ? remote.reason : remote.status,
       fields: confirmed
-        ? { id: t.id, film: t.movieTitle, data: t.date, ora: t.time, locuri: t.seats, format: t.format }
+        ? { id: t.id, film: t.movieTitle, data: t.date, ora: t.time, locuri: t.seats, format: ticketHall(t) }
         : local.fields
     };
     used = remote.status === "ok" && remote.used === true;
@@ -59,10 +60,10 @@ export default function ValidateTicketPage() {
 
   return (
     <main className="valid-page-wrap">
-      <div className={`valid-box ${result.valid ? "" : "invalid"}`}>
+      <div className={`valid-box ${!result.valid ? "invalid" : used ? "used" : ""}`}>
         {result.valid ? (
           <>
-            <div className="valid-icon" aria-hidden="true">✅</div>
+            <i className={`valid-icon fa-solid ${used ? "fa-circle-exclamation" : "fa-circle-check"}`} aria-hidden="true" />
             <h1>{used ? "BILET DEJA FOLOSIT" : "BILET VALID — ACCES PERMIS"}</h1>
             <div className="valid-details">
               <p>
@@ -86,7 +87,7 @@ export default function ValidateTicketPage() {
           </>
         ) : (
           <>
-            <div className="valid-icon" aria-hidden="true">❌</div>
+            <i className="valid-icon fa-solid fa-circle-xmark" aria-hidden="true" />
             <h1>BILET INVALID</h1>
             <p className="valid-details">
               {INVALID_MESSAGES[result.reason] ||

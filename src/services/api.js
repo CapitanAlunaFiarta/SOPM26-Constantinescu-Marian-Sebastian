@@ -1,4 +1,5 @@
 import emailjs from "@emailjs/browser";
+import { normalizeMovie } from "../data/moviesData";
 import { signTicketFields } from "../utils/tickets";
 
 export const API_CONFIG = {
@@ -17,27 +18,6 @@ export const API_CONFIG = {
 };
 
 export const FALLBACK_RATES = { RON: 1, EUR: 0.2, USD: 0.22 };
-
-const MONTHS_RO = [
-  "Ianuarie", "Februarie", "Martie", "Aprilie", "Mai", "Iunie",
-  "Iulie", "August", "Septembrie", "Octombrie", "Noiembrie", "Decembrie"
-];
-
-const DAYS_RO = ["Duminică", "Luni", "Marți", "Miercuri", "Joi", "Vineri", "Sâmbătă"];
-
-export function buildFutureDates(refDate = new Date()) {
-  const base = refDate instanceof Date && !Number.isNaN(refDate.getTime()) ? refDate : new Date();
-  const dates = [];
-  for (let i = 1; i <= 4; i++) {
-    const future = new Date(base);
-    future.setDate(base.getDate() + i);
-    dates.push(
-      `${DAYS_RO[future.getDay()]}, ${future.getDate()} ${MONTHS_RO[future.getMonth()]} ${future.getFullYear()}`
-    );
-  }
-  const todayLabel = `Azi: ${base.getDate()} ${MONTHS_RO[base.getMonth()]} ${base.getFullYear()}`;
-  return { dates, todayLabel };
-}
 
 function withTimeout(parentSignal, timeoutMs = API_CONFIG.REQUEST_TIMEOUT_MS) {
   const controller = new AbortController();
@@ -110,22 +90,20 @@ export async function fetchTmdbMoviesOrFallback(fallbackMovies, signal) {
     );
     if (!Array.isArray(data.results) || data.results.length === 0) return fallbackMovies;
 
-    const formats = ["IMAX", "4DX", "VIP"];
     const genres = ["Sci-Fi", "Acțiune", "Thriller", "Biografic", "Animație"];
-    return data.results.slice(0, 8).map((item, idx) => ({
+    return data.results.slice(0, fallbackMovies.length).map((item, idx) => normalizeMovie({
       id: item.id,
       title: item.title,
       genre: genres[idx % genres.length],
       wiki: item.original_title?.replace(/\s+/g, "_") || item.title.replace(/\s+/g, "_"),
       imdb: `https://www.imdb.com/find/?q=${encodeURIComponent(item.title)}`,
-      format: formats[idx % formats.length],
       rating: (item.vote_average || 8.5).toFixed(1),
       desc: item.overview || "Proiecție specială la Cinema NIII7 Brașov.",
       trailer: fallbackMovies[idx % fallbackMovies.length].trailer,
       poster: item.poster_path
         ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
         : fallbackMovies[idx % fallbackMovies.length].poster,
-      times: fallbackMovies[idx % fallbackMovies.length].times
+      showtimes: fallbackMovies[idx % fallbackMovies.length].showtimes
     }));
   } catch {
     return fallbackMovies;

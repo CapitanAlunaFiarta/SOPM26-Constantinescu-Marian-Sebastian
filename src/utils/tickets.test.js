@@ -3,9 +3,9 @@ import {
   createTicketId,
   signTicketFields,
   verifyTicketParams,
-  mergeSeatLists,
-  PROTECTED_SEATS
+  mergeSeatLists
 } from "./tickets";
+import { HALLS, hallCapacity, isSeatInHall } from "../data/catalog";
 
 describe("generateOccupiedSeats", () => {
   it("este determinist pentru aceeași proiecție", () => {
@@ -21,15 +21,16 @@ describe("generateOccupiedSeats", () => {
     expect(distinct.size).toBe(keys.length);
   });
 
-  it("păstrează libere locurile pentru AI Sweet-Spot și rămâne în limitele sălii", () => {
-    for (let i = 0; i < 60; i++) {
-      const seats = generateOccupiedSeats(`slot-${i}`);
-      PROTECTED_SEATS.forEach((p) => expect(seats).not.toContain(p));
-      expect(seats.length).toBeGreaterThanOrEqual(10);
-      expect(seats.length).toBeLessThanOrEqual(18);
-      expect(new Set(seats).size).toBe(seats.length);
-      seats.forEach((s) => expect(s).toMatch(/^R[1-7]L([1-9]|1[0-2])$/));
-    }
+  it("rămâne în limitele fiecărei săli", () => {
+    Object.values(HALLS).forEach((hall) => {
+      for (let i = 0; i < 20; i++) {
+        const seats = generateOccupiedSeats(`slot-${i}`, hall);
+        expect(seats.length).toBeGreaterThanOrEqual(Math.floor(hallCapacity(hall) * 0.12));
+        expect(seats.length).toBeLessThan(hallCapacity(hall) * 0.25);
+        expect(new Set(seats).size).toBe(seats.length);
+        seats.forEach((s) => expect(isSeatInHall(s, hall)).toBe(true));
+      }
+    });
   });
 });
 

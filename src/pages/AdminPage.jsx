@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useCinema } from "../context/CinemaContext";
 import ServerAdminPanel from "../components/ServerAdminPanel";
+import { ron } from "../utils/money";
 
 export default function AdminPage() {
   const navigate = useNavigate();
@@ -52,7 +53,7 @@ export default function AdminPage() {
                 <br />
                 <span className="admin-meta">
                   Bilet: {t.id} | Locuri: {t.seats} | Email: {t.email || "N/A"} | Total încasat:{" "}
-                  <b>{t.price} RON</b>
+                  <b>{ron(t.price)}</b>
                 </span>
               </div>
             ))

@@ -46,6 +46,7 @@ Copiază `.env.example` în `.env.local`. Aplicația funcționează și fără e
 - 11 săli: IMAX, VIP, 2 x 4DX, 3 mari și 4 mici (ultimele 7 pot rula și 2D, și 3D); fiecare tip are harta lui, iar prețul depinde de formatul proiecției
 - sălile mari sunt pentru orele de vârf și filmele populare, cele mici pentru restul; regula este scrisă în [`moviesData.js`](src/data/moviesData.js)
 - rezervare în 3 pași: locuri, snack bar, plată; câte un card pentru fiecare sală, cu planul ei la scară, hartă accesibilă de la tastatură (săgeți și Enter), maximum 8 locuri pe comandă
+- AI care alege locurile ideale (libere, alăturate, pe mijloc, la două treimi din sală) și unghiul de vizionare: ecranul se rotește după locul ales, cu distanța și unghiul în grade
 - snack bar cu popcorn, nachos, sucuri, dulciuri și 4 meniuri; meniul potrivit este recomandat după numărul de locuri, iar la VIP se vinde doar ce nu este inclus în bilet
 - card de membru gratuit, odată cu contul: 1 punct la fiecare leu plătit și 3 niveluri (0 / 300 / 800 de puncte) cu 10% / 15% / 25% reducere la snack bar, refill gratuit de la nivelul 2 și 10% la bilete la nivelul 3
 - locuri ocupate deterministe pentru fiecare proiecție (film, sală, dată, oră), salvate după cumpărare

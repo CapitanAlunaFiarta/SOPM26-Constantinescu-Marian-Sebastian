@@ -2,8 +2,10 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { useCinema } from "../context/CinemaContext";
 import {
+  FORMAT_PRICES,
   HALLS,
   MAX_SEATS_PER_ORDER,
+  bestSeats,
   cartTotal,
   dateLabel,
   describeCart,
@@ -20,6 +22,7 @@ import { ron } from "../utils/money";
 import DatePicker from "../components/DatePicker";
 import HallPicker from "../components/HallPicker";
 import SeatMap from "../components/SeatMap";
+import SeatView from "../components/SeatView";
 import SnackBar from "../components/SnackBar";
 import PaymentStep from "../components/PaymentStep";
 import TicketSuccessModal from "../components/TicketSuccessModal";
@@ -199,6 +202,7 @@ function MovieBooking({ movie }) {
   const [pickedShow, setPickedShow] = useState({ time: params.get("ora"), hall: Number(params.get("sala")) });
   const [selectedSeats, setSelectedSeats] = useState([]);
   const [notice, setNotice] = useState("");
+  const [aiNote, setAiNote] = useState("");
   const [cart, setCart] = useState([]);
   const [remoteSeats, setRemoteSeats] = useState([]);
   const [hold, setHold] = useState(null);
@@ -234,6 +238,7 @@ function MovieBooking({ movie }) {
     dropHold();
     setSelectedSeats([]);
     setNotice("");
+    setAiNote("");
     setStep(1);
   }, [slotKey, dropHold]);
 
@@ -278,7 +283,24 @@ function MovieBooking({ movie }) {
       return;
     }
     setNotice("");
+    setAiNote("");
     setSelectedSeats((prev) => (alreadySelected ? prev.filter((s) => s.id !== seat.id) : [...prev, seat]));
+  }
+
+  function handlePickBest() {
+    const count = selectedSeats.length || 2;
+    const ids = bestSeats(hall, occupiedSeats, count);
+    if (!ids) {
+      setAiNote(`Nu mai sunt ${count} locuri libere alăturate în această proiecție.`);
+      return;
+    }
+    const price = FORMAT_PRICES[show.format];
+    setSelectedSeats(ids.map((seatId) => {
+      const [, row, col] = /^R(\d+)L(\d+)$/.exec(seatId).map(Number);
+      return { id: seatId, row, col, price };
+    }));
+    setNotice("");
+    setAiNote(`AI-ul a ales ${ids.join(", ")}: pe mijloc, cam la două treimi din sală, unde imaginea și sunetul se văd și se aud cel mai bine.`);
   }
 
   function dropSeats(seats, message) {
@@ -469,6 +491,16 @@ function MovieBooking({ movie }) {
               />
             )}
           </div>
+
+          {hall && (
+            <SeatView
+              hall={hall}
+              seatId={selectedSeats.at(-1)?.id}
+              poster={movie.poster}
+              onPickBest={handlePickBest}
+              note={aiNote}
+            />
+          )}
 
           {hall && (
             <SeatMap

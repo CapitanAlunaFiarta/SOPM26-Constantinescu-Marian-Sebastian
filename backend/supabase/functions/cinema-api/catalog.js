@@ -123,6 +123,69 @@ export function isSeatInHall(seat, hall) {
   return Boolean(m) && Number(m[2]) <= (hall.layout[m[1] - 1]?.seatCount ?? 0);
 }
 
+/* ---------- Locurile ideale (AI) și unghiul de vizionare ---------- */
+
+// Dimensiuni aproximative: lățimea unui scaun, distanța dintre rânduri și până la primul rând, lățimea ecranului.
+const SEAT_WIDTH_M = 0.55;
+const ROW_DEPTH_M = 1;
+const FIRST_ROW_M = 4;
+const SCREEN_WIDTH_M = { imax: 24, large: 16, small: 11, "4dx": 12, vip: 9 };
+// Locul clasic cu cea mai bună vedere: pe mijloc, la aproximativ două treimi din adâncimea sălii.
+const SWEET_SPOT_DEPTH = 2 / 3;
+
+function seatGeometry(hall, seatId) {
+  const m = SEAT_RE.exec(String(seatId));
+  const row = m && hall.layout[m[1] - 1];
+  const seat = row?.blocks.flatMap((b) => b.seats).find((s) => s.number === Number(m[2]));
+  if (!seat) return null;
+  const walkways = hall.layout.slice(0, row.row).reduce((sum, r) => sum + r.walkway, 0);
+  return {
+    distance: FIRST_ROW_M + (row.row - 1 + walkways) * ROW_DEPTH_M,
+    offset: (seat.col + 0.5 - hall.cols / 2) * SEAT_WIDTH_M,
+    depth: hall.rows > 1 ? (row.row - 1) / (hall.rows - 1) : 0,
+    side: (seat.col + 0.5) / hall.cols * 2 - 1
+  };
+}
+
+const toDeg = (rad) => Math.round((rad * 180) / Math.PI) || 0;
+
+/**
+ * Cum se vede ecranul de pe un loc: `side` = cu câte grade e ecranul spre stânga (negativ) sau dreapta,
+ * `field` = câte grade din privire ocupă ecranul, `distance` = metri până la ecran. null dacă locul nu există.
+ */
+export function viewAngle(hall, seatId) {
+  const g = seatGeometry(hall, seatId);
+  if (!g) return null;
+  return {
+    side: toDeg(Math.atan2(-g.offset, g.distance)),
+    field: toDeg(2 * Math.atan2(SCREEN_WIDTH_M[hall.kind] / 2, g.distance)),
+    distance: Math.round(g.distance)
+  };
+}
+
+/**
+ * Cele mai bune `count` locuri alăturate și libere: în același bloc de scaune, cât mai aproape de mijloc
+ * și de două treimi din sală. Spațiile pentru fotoliu rulant nu sunt alese. null dacă nu există.
+ */
+export function bestSeats(hall, occupied = [], count = 2) {
+  const taken = new Set(occupied);
+  let best = null;
+  for (const { row, blocks } of hall.layout) {
+    for (const block of blocks) {
+      if (block.wheelchair) continue;
+      for (let i = 0; i + count <= block.seats.length; i++) {
+        const seats = block.seats.slice(i, i + count).map((s) => `R${row}L${s.number}`);
+        if (seats.some((id) => taken.has(id))) continue;
+        const first = seatGeometry(hall, seats[0]);
+        const last = seatGeometry(hall, seats[count - 1]);
+        const score = Math.abs((first.depth + last.depth) / 2 - SWEET_SPOT_DEPTH) + Math.abs((first.side + last.side) / 2);
+        if (!best || score < best.score) best = { seats, score };
+      }
+    }
+  }
+  return best && best.seats;
+}
+
 /* ---------- Proiecții și calendar ---------- */
 
 const SHOW_KEY_RE = /^m(\d{1,9})_h(\d{1,2})_(\d{4}-\d{2}-\d{2})_(([01]\d|2[0-3]):[0-5]\d)$/;
@@ -162,13 +225,19 @@ export function dateLabel(iso) {
 
 /** Data și ora de la cinema (Brașov), indiferent de fusul orar al dispozitivului. */
 export function cinemaNow(date = new Date()) {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-GB", {
-      timeZone: TIMEZONE, hourCycle: "h23",
-      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit"
-    }).formatToParts(date).map((p) => [p.type, p.value])
-  );
-  return { today: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}` };
+  try {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat("en-GB", {
+        timeZone: TIMEZONE, hourCycle: "h23",
+        year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit"
+      }).formatToParts(date).map((p) => [p.type, p.value])
+    );
+    return { today: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}` };
+  } catch {
+    // shortcut: un telefon fără fusuri orare în Intl folosește ora lui; în România e aceeași.
+    const p = (n) => String(n).padStart(2, "0");
+    return { today: `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}`, time: `${p(date.getHours())}:${p(date.getMinutes())}` };
+  }
 }
 
 export function isShowOpen(isoDate, time, now) {

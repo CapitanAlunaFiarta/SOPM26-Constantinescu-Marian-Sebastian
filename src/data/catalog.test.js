@@ -1,6 +1,6 @@
 import { MOVIES_DATA, normalizeMovie } from "./moviesData";
 import {
-  AGE_RATINGS, HALLS, LOYALTY_TIERS, SNACK_MENUS, addDays, cinemaNow, computeDiscount, dateLabel, describeCart, hallCapacity, isIsoDate, isSeatInHall,
+  AGE_RATINGS, HALLS, LOYALTY_TIERS, bestSeats, viewAngle, SNACK_MENUS, addDays, cinemaNow, computeDiscount, dateLabel, describeCart, hallCapacity, isIsoDate, isSeatInHall,
   isShowOpen, menuFor, menuValue, parseShowKey, pointsFor, priceOrder, resolveCart, scheduleConflicts, showFormat, showKey, tierFor
 } from "./catalog";
 import { parseRomanianDateTime } from "../utils/calendarUtils";
@@ -191,5 +191,48 @@ describe("reduceri și puncte", () => {
     expect(priceOrder({ ...order, promo: "STUDENT20" })).toMatchObject({ wheelDiscount: 0, promoDiscount: 28.92, total: 115.68 });
     expect(priceOrder({ ...order, tier: LOYALTY_TIERS[2], wheelPercent: 0 })).toMatchObject({ ticketDiscount: 9.6, snackDiscount: 13.5, total: 126.9 });
     expect(priceOrder({ ticketsTotal: 48, snacksTotal: 0, promo: "FREEVIP2" }).total).toBe(0);
+  });
+});
+
+describe("locurile ideale (AI) și unghiul de vizionare", () => {
+  it("alege două locuri alăturate, pe mijloc, la două treimi din sala IMAX", () => {
+    const seats = bestSeats(HALLS[10], [], 2);
+    expect(seats).toHaveLength(2);
+    const [r1, l1] = seats[0].match(/\d+/g).map(Number);
+    const [r2, l2] = seats[1].match(/\d+/g).map(Number);
+    expect(r1).toBe(r2);
+    expect(l2).toBe(l1 + 1);
+    expect(r1).toBeGreaterThanOrEqual(7);
+    expect(r1).toBeLessThanOrEqual(9);
+    expect(Math.abs(viewAngle(HALLS[10], seats[0]).side)).toBeLessThanOrEqual(3);
+  });
+
+  it("ocolește locurile ocupate și nu alege spațiul pentru fotoliu rulant", () => {
+    const first = bestSeats(HALLS[11], [], 3);
+    const next = bestSeats(HALLS[11], first, 3);
+    expect(next.some((id) => first.includes(id))).toBe(false);
+    const all = HALLS[11].layout.flatMap(({ row, blocks }) => blocks.flatMap((b) => b.seats.map((s) => `R${row}L${s.number}`)));
+    expect(bestSeats(HALLS[11], all.filter((id) => id !== "R1L6"), 1)).toBeNull();
+    expect(bestSeats(HALLS[11], all, 2)).toBeNull();
+  });
+
+  it("păstrează locurile din același bloc la 4DX", () => {
+    const seats = bestSeats(HALLS[8], [], 4);
+    const blockOf = (id) => {
+      const [row, number] = id.match(/\d+/g).map(Number);
+      return HALLS[8].layout[row - 1].blocks.findIndex((b) => b.seats.some((s) => s.number === number));
+    };
+    expect(new Set(seats.map(blockOf)).size).toBe(1);
+  });
+
+  it("arată ecranul spre stânga de pe locurile din dreapta și mai mic din spate", () => {
+    const hall = HALLS[6];
+    const right = viewAngle(hall, "R5L17");
+    const left = viewAngle(hall, "R5L1");
+    expect(right.side).toBeLessThan(0);
+    expect(left.side).toBeGreaterThan(0);
+    expect(viewAngle(hall, "R1L9").field).toBeGreaterThan(viewAngle(hall, "R14L9").field);
+    expect(viewAngle(hall, "R3L1").distance).toBe(8); // culoarul lat de două rânduri dinaintea rândului 3
+    expect(viewAngle(hall, "R99L1")).toBeNull();
   });
 });

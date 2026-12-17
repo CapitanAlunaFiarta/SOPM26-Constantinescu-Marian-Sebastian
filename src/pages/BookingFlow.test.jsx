@@ -45,6 +45,24 @@ describe("fluxul de rezervare", () => {
     expect(screen.queryByRole("button", { name: /^Loc R12L36/ })).toBeNull();
   });
 
+  it("AI-ul alege locuri libere alăturate, iar unghiul se schimbă după locul ales", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<App />, { route: IMAX });
+    expect(screen.getByText(/Alege un loc ca să vezi cum se vede ecranul/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Alege locurile ideale/ }));
+    const picked = screen.getAllByRole("button", { pressed: true, name: /^Loc R\d+L\d+ / });
+    expect(picked).toHaveLength(2);
+    picked.forEach((b) => expect(b).not.toBeDisabled());
+    expect(screen.getByText(/AI-ul a ales/)).toBeInTheDocument();
+    expect(screen.getByText(/îți ocupă \d+° din privire/)).toBeInTheDocument();
+
+    await pickSeats(user, ["R12L1"]);
+    expect(screen.getByText(/rândul 12, locul 1/)).toBeInTheDocument();
+    expect(screen.getByText(/° spre dreapta/)).toBeInTheDocument();
+    expect(screen.queryByText(/AI-ul a ales/)).toBeNull();
+  });
+
   it("ascunde orele trecute din ziua curentă", () => {
     freezeDate("2026-12-17T15:00:00Z"); // 17:00 la Brașov
     renderWithProviders(<App />, { route: "/film/11" });

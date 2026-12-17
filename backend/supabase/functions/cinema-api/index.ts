@@ -166,7 +166,8 @@ async function loadShow(slotKey: unknown) {
 }
 
 async function loyaltyPoints(userId: string) {
-  const rows = await sql`select coalesce(sum(points), 0)::int as points from cinema.tickets where user_id = ${userId}`;
+  const rows = await sql`select ((select coalesce(sum(points), 0) from cinema.tickets where user_id = ${userId})
+    + (select coalesce(sum(points), 0) from cinema.loyalty_bonus where user_id = ${userId}))::int as points`;
   return rows[0].points as number;
 }
 

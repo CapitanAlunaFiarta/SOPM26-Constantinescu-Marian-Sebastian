@@ -13,8 +13,8 @@ Baza de date și API-ul comun pentru site și aplicația mobilă.
 | Metodă | Cale | Rol |
 | --- | --- | --- |
 | GET | `/config` | dacă plata Stripe e activă, cât durează rezervarea și versiunea API-ului |
-| GET | `/movies` | filmele cu programul vechi (format + ore), pentru aplicația de telefon |
-| GET | `/program` | filmele cu proiecții pe săli, pentru site |
+| GET | `/movies` | filmele cu programul vechi (format + ore), pentru versiunile vechi ale aplicației |
+| GET | `/program` | filmele cu proiecții pe săli, pentru site și aplicație |
 | GET | `/slot?key=` | locurile vândute sau rezervate acum pentru o proiecție |
 | POST | `/holds` | ține locurile 5 minute cât durează plata (409 dacă sunt luate) |
 | DELETE | `/holds/:id` | eliberează rezervarea (la anularea plății) |
@@ -24,7 +24,7 @@ Baza de date și API-ul comun pentru site și aplicația mobilă.
 | POST | `/checkout/confirm` | verifică plata la Stripe și emite biletul; dacă locurile s-au pierdut, returnează banii |
 | POST | `/auth/register`, `/auth/login`, `/auth/refresh` | conturi (Supabase Auth) |
 | GET | `/me/tickets` | biletele contului |
-| GET | `/me/loyalty` | numele și punctele de pe cardul de membru |
+| GET | `/me/loyalty` | numele și punctele de pe cardul de membru (din bilete plus punctele bonus din `cinema.loyalty_bonus`) |
 | POST | `/me/name` | schimbă numele de pe card |
 | POST | `/wheel/spin` | învârte roata: o dată pe zi pentru fiecare cont și dispozitiv |
 | POST | `/admin/claim` | contul curent devine administrator cu PIN-ul personalului |
@@ -38,13 +38,19 @@ Baza de date și API-ul comun pentru site și aplicația mobilă.
 
 Ordinea contează: întâi baza de date, apoi funcția, apoi site-ul.
 
-1. Rulează `supabase/migrations/003_halls_program_club_wheel.sql` (SQL Editor sau `supabase db push`).
+1. Rulează `supabase/migrations/003_halls_program_club_wheel.sql` și `004_loyalty_bonus.sql` (SQL Editor sau `supabase db push`).
 2. Publică funcția cu ambele fișiere: `supabase functions deploy cinema-api --no-verify-jwt`.
 3. Verifică `GET /config`: trebuie să conțină `"api": 2`.
 
-Aplicația de telefon continuă să funcționeze fără modificări, cu harta, prețurile și filmele vechi: comenzile ei au alt format de `slotKey`, iar serverul le tratează ca înainte. Urmarea este că locurile vândute din telefon nu apar pe hărțile noi de pe site, până când aplicația trece la sălile noi.
+Aplicația de telefon folosește acum aceleași săli și același `/program` ca site-ul, deci locurile vândute din telefon apar și pe harta de pe site. Versiunile vechi ale aplicației merg în continuare prin `/movies`.
 
-Filmele adăugate din telefon (format + ore) apar pe site abia după ce primesc proiecții pe săli în panoul de administrare.
+Puncte bonus pe card (de exemplu nivel 3 pentru un cont), din SQL Editor:
+
+```sql
+insert into cinema.loyalty_bonus (user_id, points, note)
+select id, 800, 'Nivel 3 acordat de admin' from auth.users where email = 'nume@exemplu.ro'
+on conflict (user_id) do update set points = excluded.points;
+```
 
 ## Securitate
 

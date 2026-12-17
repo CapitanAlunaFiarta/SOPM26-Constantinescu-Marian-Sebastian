@@ -1,6 +1,6 @@
 import { MOVIES_DATA, normalizeMovie } from "./moviesData";
 import {
-  AGE_RATINGS, HALLS, LOYALTY_TIERS, bestSeats, viewAngle, SNACK_MENUS, addDays, cinemaNow, computeDiscount, dateLabel, describeCart, hallCapacity, isIsoDate, isSeatInHall,
+  AGE_RATINGS, HALLS, LOYALTY_TIERS, bestSeats, viewAngle, youtubeId, SNACK_MENUS, addDays, cinemaNow, computeDiscount, dateLabel, describeCart, hallCapacity, isIsoDate, isSeatInHall,
   isShowOpen, menuFor, menuValue, parseShowKey, pointsFor, priceOrder, resolveCart, scheduleConflicts, showFormat, showKey, tierFor
 } from "./catalog";
 import { parseRomanianDateTime } from "../utils/calendarUtils";
@@ -234,5 +234,21 @@ describe("locurile ideale (AI) și unghiul de vizionare", () => {
     expect(viewAngle(hall, "R1L9").field).toBeGreaterThan(viewAngle(hall, "R14L9").field);
     expect(viewAngle(hall, "R3L1").distance).toBe(8); // culoarul lat de două rânduri dinaintea rândului 3
     expect(viewAngle(hall, "R99L1")).toBeNull();
+  });
+});
+
+describe("trailere YouTube", () => {
+  it("recunoaște ID-ul din orice fel de link YouTube", () => {
+    expect(youtubeId("NdvqHc56lE0")).toBe("NdvqHc56lE0");
+    expect(youtubeId("https://www.youtube.com/watch?v=NdvqHc56lE0&t=10s")).toBe("NdvqHc56lE0");
+    expect(youtubeId("https://www.youtube.com/watch?feature=share&v=lK-Eqbv7-CY")).toBe("lK-Eqbv7-CY");
+    expect(youtubeId("https://youtu.be/NdvqHc56lE0")).toBe("NdvqHc56lE0");
+    expect(youtubeId("https://www.youtube.com/embed/NdvqHc56lE0")).toBe("NdvqHc56lE0");
+    expect(youtubeId("/dune.mp4")).toBe("");
+    expect(youtubeId(null)).toBe("");
+  });
+
+  it("fiecare film din program are trailer", () => {
+    MOVIES_DATA.forEach((m) => expect(youtubeId(m.trailer), m.title).toHaveLength(11));
   });
 });

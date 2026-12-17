@@ -6,6 +6,7 @@ import {
   HALLS,
   MAX_SEATS_PER_ORDER,
   bestSeats,
+  youtubeId,
   cartTotal,
   dateLabel,
   describeCart,
@@ -77,6 +78,7 @@ function MovieShowcase({ movie }) {
   const [wikiText, setWikiText] = useState("");
   const [wikiLoading, setWikiLoading] = useState(false);
   const wikiControllerRef = useRef(null);
+  const videoId = youtubeId(movie.trailer);
   const [trailerFailed, setTrailerFailed] = useState(!movie.trailer);
 
   useEffect(() => () => wikiControllerRef.current?.abort(), []);
@@ -147,7 +149,16 @@ function MovieShowcase({ movie }) {
         </div>
 
         <div className="trailer-container">
-          {trailerFailed ? (
+          {videoId ? (
+            <iframe
+              src={`https://www.youtube-nocookie.com/embed/${videoId}?rel=0`}
+              title={`Trailer ${movie.title}`}
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              referrerPolicy="strict-origin-when-cross-origin"
+              allowFullScreen
+              loading="lazy"
+            />
+          ) : trailerFailed ? (
             <div className="trailer-fallback" role="status">
               <i className="fa-solid fa-film" aria-hidden="true" />
               <p>Trailerul pentru „{movie.title}” nu este disponibil momentan.</p>

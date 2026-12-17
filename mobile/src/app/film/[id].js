@@ -23,6 +23,7 @@ import SeatView from "../../components/SeatView";
 import SnackBar from "../../components/SnackBar";
 import PaymentModal from "../../components/PaymentModal";
 import DateChips from "../../components/DateChips";
+import Trailer from "../../components/Trailer";
 
 const STEPS = ["Locuri", "Snack bar", "Plată"];
 const ORDER_MESSAGES = {
@@ -291,6 +292,7 @@ function MovieBooking({ movie }) {
 
         <View style={{ padding: 16 }}>
           <Text style={{ color: colors.muted, lineHeight: 21, marginBottom: 16 }}>{movie.desc}</Text>
+          <Trailer movie={movie} />
 
           <View style={{ flexDirection: "row", gap: 6, marginBottom: 16 }}>
             {STEPS.map((label, i) => {

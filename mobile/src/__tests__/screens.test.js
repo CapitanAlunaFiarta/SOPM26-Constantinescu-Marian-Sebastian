@@ -12,7 +12,8 @@ import MyTicketsScreen from "../app/(tabs)/bilete";
 import MovieScreen from "../app/film/[id]";
 import AccountScreen from "../app/(tabs)/cont";
 import ProgramScreen from "../app/(tabs)/index";
-jest.mock("expo-web-browser", () => ({ openAuthSessionAsync: jest.fn() }));
+import * as WebBrowser from "expo-web-browser";
+jest.mock("expo-web-browser", () => ({ openAuthSessionAsync: jest.fn(), openBrowserAsync: jest.fn() }));
 jest.mock("expo-linking", () => ({ createURL: (p) => `exp://test/--/${p}` }));
 
 jest.mock("@react-native-async-storage/async-storage", () =>
@@ -287,6 +288,12 @@ test("AI-ul alege două locuri libere alăturate și arată unghiul de vizionare
 
   await fireEvent.press(screen.getByTestId("seat-R12L3"));
   expect(screen.getByText(/rândul 12, locul 3: .* spre dreapta/)).toBeTruthy();
+});
+
+test("trailerul filmului se deschide pe YouTube", async () => {
+  await openImax();
+  await fireEvent.press(screen.getByTestId("trailer"));
+  expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith("https://www.youtube.com/watch?v=NdvqHc56lE0");
 });
 
 test("cardul de membru arată nivelul din cont", async () => {

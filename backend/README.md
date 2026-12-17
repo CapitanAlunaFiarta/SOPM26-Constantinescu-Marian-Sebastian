@@ -38,11 +38,13 @@ Baza de date și API-ul comun pentru site și aplicația mobilă.
 
 Ordinea contează: întâi baza de date, apoi funcția, apoi site-ul.
 
-1. Rulează `supabase/migrations/003_halls_program_club_wheel.sql` și `004_loyalty_bonus.sql` (SQL Editor sau `supabase db push`).
+1. Rulează `supabase/migrations/003_halls_program_club_wheel.sql`, `004_loyalty_bonus.sql` și `005_trailers.sql` (SQL Editor sau `supabase db push`).
 2. Publică funcția cu ambele fișiere: `supabase functions deploy cinema-api --no-verify-jwt`.
 3. Verifică `GET /config`: trebuie să conțină `"api": 2`.
 
 Aplicația de telefon folosește acum aceleași săli și același `/program` ca site-ul, deci locurile vândute din telefon apar și pe harta de pe site. Versiunile vechi ale aplicației merg în continuare prin `/movies`.
+
+Trailere: fiecare film are în câmpul `trailer` ID-ul videoclipului de pe YouTube. Site-ul îl arată în pagina filmului, aplicația îl deschide în YouTube. Opțional, setează secretul `YOUTUBE_API_KEY` (cheie YouTube Data API v3 din Google Cloud) în Supabase → Edge Functions → Secrets: un film nou adăugat din admin fără trailer primește atunci automat primul rezultat „<titlu> official trailer”.
 
 Puncte bonus pe card (de exemplu nivel 3 pentru un cont), din SQL Editor:
 

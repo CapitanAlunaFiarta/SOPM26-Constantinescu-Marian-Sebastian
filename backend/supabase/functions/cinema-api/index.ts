@@ -2,7 +2,7 @@ import postgres from "npm:postgres@3.4.5";
 import {
   AGE_RATINGS, API_VERSION, FORMAT_PRICES, HALLS, MAX_SEATS_PER_ORDER, MAX_SNACK_QTY, WHEEL_PERCENTS,
   cartTotal, cinemaNow, computeDiscount, dateLabel, describeCart, isKnownPromo, isSeatInHall, isShowOpen,
-  parseShowKey, pointsFor, priceOrder, resolveCart, scheduleConflicts, showFormat, tierFor
+  parseShowKey, pointsFor, priceOrder, resolveCart, scheduleConflicts, showFormat, tierFor, youtubeId
 } from "./catalog.js";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 3, prepare: false });
@@ -12,6 +12,7 @@ const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const SELF_URL = `${SUPABASE_URL}/functions/v1/cinema-api`;
 const stripeKey = () => Deno.env.get("STRIPE_SECRET_KEY") || "";
+const youtubeKey = () => Deno.env.get("YOUTUBE_API_KEY") || "";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -588,6 +589,7 @@ function parseMovie(body: Record<string, unknown>, partial: boolean) {
   field("poster", "poster", 500, false);
   field("trailer", "trailer", 500, false);
   if (out.poster && !/^https:\/\//.test(out.poster as string)) throw new HttpError(400, { error: "invalid_poster" });
+  if (out.trailer) out.trailer = youtubeId(out.trailer) || out.trailer;
   if (body.duration !== undefined) {
     const d = body.duration;
     if (!Number.isInteger(d) || (d as number) < 1 || (d as number) > 600) throw new HttpError(400, { error: "invalid_duration" });
@@ -645,6 +647,24 @@ async function checkHalls(movie: Record<string, any>, id: number | null) {
   }
 }
 
+/** Primul trailer găsit prin YouTube Data API v3 (100 de unități din cele 10.000 pe zi); "" fără cheie sau fără rezultat. */
+async function findTrailer(title: string) {
+  if (!youtubeKey()) return "";
+  const params = new URLSearchParams({
+    part: "snippet", type: "video", videoEmbeddable: "true", maxResults: "1", q: `${title} official trailer`, key: youtubeKey()
+  });
+  try {
+    const res = await fetch(`https://www.googleapis.com/youtube/v3/search?${params}`);
+    if (!res.ok) throw new Error(`youtube search ${res.status}`);
+    const data = await res.json();
+    return youtubeId(data.items?.[0]?.id?.videoId);
+  } catch (err) {
+    // Fără trailer filmul se salvează oricum; pagina arată căutarea pe YouTube.
+    console.error(err);
+    return "";
+  }
+}
+
 const movieColumns = (m: Record<string, unknown>) =>
   sql((m.showtimes ? { ...m, showtimes: sql.json(m.showtimes as never) } : m) as Record<string, never>);
 
@@ -654,6 +674,7 @@ async function createMovie(req: Request) {
   if (!body) throw new HttpError(400, { error: "invalid_body" });
   const movie = parseMovie(body, false);
   await checkHalls(movie, null);
+  if (!movie.trailer) movie.trailer = await findTrailer(movie.title as string);
   const rows = await sql`insert into cinema.movies ${movieColumns(movie)} returning *`;
   return json({ movie: publicMovie(rows[0]) }, 201);
 }

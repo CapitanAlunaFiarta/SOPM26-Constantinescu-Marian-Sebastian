@@ -63,6 +63,13 @@ describe("fluxul de rezervare", () => {
     expect(screen.queryByText(/AI-ul a ales/)).toBeNull();
   });
 
+  it("arată trailerul de pe YouTube pe pagina filmului", () => {
+    renderWithProviders(<App />, { route: IMAX });
+    const player = screen.getByTitle("Trailer Dune: Part Three");
+    expect(player.tagName).toBe("IFRAME");
+    expect(player.getAttribute("src")).toBe("https://www.youtube-nocookie.com/embed/NdvqHc56lE0?rel=0");
+  });
+
   it("ascunde orele trecute din ziua curentă", () => {
     freezeDate("2026-12-17T15:00:00Z"); // 17:00 la Brașov
     renderWithProviders(<App />, { route: "/film/11" });

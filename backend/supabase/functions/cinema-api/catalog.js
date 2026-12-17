@@ -186,6 +186,18 @@ export function bestSeats(hall, occupied = [], count = 2) {
   return best && best.seats;
 }
 
+/* ---------- Trailere YouTube ---------- */
+
+const YOUTUBE_ID_RE = /^[\w-]{11}$/;
+const YOUTUBE_URL_RE = /(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([\w-]{11})/;
+
+/** ID-ul videoclipului dintr-un link YouTube (watch, youtu.be, embed, shorts) sau din ID-ul simplu; "" dacă nu e YouTube. */
+export function youtubeId(value) {
+  const text = String(value ?? "").trim();
+  if (YOUTUBE_ID_RE.test(text)) return text;
+  return YOUTUBE_URL_RE.exec(text)?.[1] ?? "";
+}
+
 /* ---------- Proiecții și calendar ---------- */
 
 const SHOW_KEY_RE = /^m(\d{1,9})_h(\d{1,2})_(\d{4}-\d{2}-\d{2})_(([01]\d|2[0-3]):[0-5]\d)$/;

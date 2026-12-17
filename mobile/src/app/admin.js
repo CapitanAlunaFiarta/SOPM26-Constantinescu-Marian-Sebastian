@@ -3,21 +3,39 @@ import { ScrollView, Switch, TextInput, View } from "react-native";
 import { Text } from "../components/T";
 import { useApp } from "../context/AppContext";
 import { fetchAdminData, saveMovie } from "../lib/backend";
-import { GENRES } from "../lib/movies";
+import { AGE_RATINGS, HALLS, showFormat } from "../lib/catalog";
 import { Button, Card, Chip, SectionTitle, StatusNote } from "../components/ui";
 import { FONTS } from "../theme";
 
-const FORMATS = ["IMAX", "4DX", "VIP"];
-const EMPTY_MOVIE = { title: "", genre: "Sci-Fi", format: "IMAX", rating: "8.0", poster: "", desc: "", times: "18:00, 20:30" };
+const EMPTY_MOVIE = { title: "", genres: "", duration: "120", age: "PG-13", rating: "", poster: "", desc: "", shows: "" };
 const ERRORS = {
   invalid_title: "Titlul lipsește.",
-  invalid_times: "Orele trebuie scrise HH:MM, separate prin virgulă.",
+  invalid_times: "Proiecțiile se scriu ora/sala/format, separate prin virgulă (ex. 18:00/10, 20:30/7/3D).",
+  invalid_genre: "Scrie între 1 și 5 genuri, separate prin virgulă.",
+  invalid_duration: "Durata trebuie să fie în minute (ex. 120).",
   invalid_poster: "Afișul trebuie să fie un link https://.",
   invalid_rating: "Nota trebuie să fie între 0 și 10 (ex. 8.5).",
   not_admin: "Nu mai ai drept de administrator."
 };
 
-const parseTimes = (text) => text.split(",").map((t) => t.trim()).filter(Boolean);
+const splitList = (text) => text.split(",").map((t) => t.trim()).filter(Boolean);
+const parseShows = (text) =>
+  splitList(text).map((item) => {
+    const [time, hall, format] = item.split("/").map((p) => p.trim());
+    return { time, hall: Number(hall), ...(format ? { format: format.toUpperCase() } : {}) };
+  });
+const showsText = (movie) =>
+  (movie.showtimes || [])
+    .map((s) => {
+      const hall = HALLS[s.hall];
+      return `${s.time}/${s.hall}${hall?.formats.length > 1 ? `/${showFormat(hall, s.format)}` : ""}`;
+    })
+    .join(", ");
+
+function errorText(res) {
+  if (res.error === "hall_conflict") return `Sala ${res.details.hall} este ocupată: ${res.details.shows.join(" se suprapune cu ")}.`;
+  return ERRORS[res.error] || "Nu s-a putut salva.";
+}
 
 export default function AdminScreen() {
   const { colors, getToken, reloadMovies } = useApp();
@@ -42,16 +60,24 @@ export default function AdminScreen() {
     const res = await saveMovie(await getToken(), movie, id);
     setBusy(false);
     if (res.status !== "ok") {
-      setNote({ ok: false, text: ERRORS[res.error] || "Nu s-a putut salva." });
+      setNote({ ok: false, text: errorText(res) });
       return false;
     }
     setNote({ ok: true, text: `„${res.movie.title}” a fost salvat.` });
+    setTimesEdit((prev) => ({ ...prev, [res.movie.id]: undefined }));
     await Promise.all([load(), reloadMovies()]);
     return true;
   }
 
   async function addMovie() {
-    const ok = await save({ ...draft, times: parseTimes(draft.times) });
+    const { title, age, poster, desc, rating } = draft;
+    const ok = await save({
+      title, age, poster, desc,
+      genres: splitList(draft.genres),
+      duration: Number(draft.duration),
+      showtimes: parseShows(draft.shows),
+      ...(rating.trim() ? { rating: rating.trim() } : {})
+    });
     if (ok) setDraft(EMPTY_MOVIE);
   }
 
@@ -92,12 +118,13 @@ export default function AdminScreen() {
       <Card>
         <SectionTitle>Filme în program</SectionTitle>
         {movies.map((m) => {
-          const edited = timesEdit[m.id] ?? m.times.join(", ");
+          const current = showsText(m);
+          const edited = timesEdit[m.id] ?? current;
           return (
             <View key={m.id} style={{ borderBottomWidth: 1, borderBottomColor: colors.border, paddingVertical: 10 }}>
               <View style={{ flexDirection: "row", alignItems: "center" }}>
                 <Text style={{ color: m.active ? colors.text : colors.muted, fontFamily: FONTS.heading, fontSize: 18, flex: 1 }}>
-                  {m.title} <Text style={{ color: colors.accent, fontSize: 13 }}>{m.format}</Text>
+                  {m.title} <Text style={{ color: colors.accent, fontSize: 13 }}>{m.duration ? `${m.duration} min` : ""}</Text>
                 </Text>
                 <Switch
                   accessibilityLabel={`${m.title} în program`}
@@ -108,14 +135,16 @@ export default function AdminScreen() {
               </View>
               <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
                 <TextInput
-                  accessibilityLabel={`Ore pentru ${m.title}`}
+                  accessibilityLabel={`Proiecții pentru ${m.title}`}
+                  placeholder="18:00/10, 20:30/7/3D"
+                  placeholderTextColor={colors.muted}
                   value={edited}
                   onChangeText={(t) => setTimesEdit((prev) => ({ ...prev, [m.id]: t }))}
                   style={[inputStyle, { flex: 1 }]}
                 />
-                {edited !== m.times.join(", ") ? (
+                {edited !== current ? (
                   <View style={{ marginTop: 8 }}>
-                    <Button title="Salvează" onPress={() => save({ times: parseTimes(edited) }, m.id)} disabled={busy} />
+                    <Button title="Salvează" onPress={() => save({ showtimes: parseShows(edited) }, m.id)} disabled={busy} />
                   </View>
                 ) : null}
               </View>
@@ -127,24 +156,23 @@ export default function AdminScreen() {
       <Card>
         <SectionTitle>Adaugă film</SectionTitle>
         <TextInput placeholder="Titlu" placeholderTextColor={colors.muted} value={draft.title} onChangeText={setDraftField("title")} style={inputStyle} />
+        <TextInput placeholder="Genuri: Sci-Fi, Aventură" placeholderTextColor={colors.muted} value={draft.genres} onChangeText={setDraftField("genres")} style={inputStyle} />
+        <TextInput placeholder="Durata în minute" placeholderTextColor={colors.muted} value={draft.duration} onChangeText={setDraftField("duration")}
+          keyboardType="number-pad" style={inputStyle} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
-          {GENRES.filter((g) => g.id !== "all").map((g) => (
-            <Chip key={g.id} label={g.id} selected={draft.genre === g.id} onPress={() => setDraftField("genre")(g.id)} />
+          {AGE_RATINGS.map((a) => (
+            <Chip key={a} label={a} selected={draft.age === a} onPress={() => setDraftField("age")(a)} />
           ))}
         </ScrollView>
-        <View style={{ flexDirection: "row", marginTop: 6 }}>
-          {FORMATS.map((f) => (
-            <Chip key={f} label={f} selected={draft.format === f} onPress={() => setDraftField("format")(f)} />
-          ))}
-        </View>
         <TextInput placeholder="Notă (ex. 8.5)" placeholderTextColor={colors.muted} value={draft.rating} onChangeText={setDraftField("rating")}
           keyboardType="decimal-pad" style={inputStyle} />
         <TextInput placeholder="Link afiș (https://...)" placeholderTextColor={colors.muted} value={draft.poster} onChangeText={setDraftField("poster")}
           autoCapitalize="none" style={inputStyle} />
         <TextInput placeholder="Descriere" placeholderTextColor={colors.muted} value={draft.desc} onChangeText={setDraftField("desc")}
           multiline style={[inputStyle, { minHeight: 70 }]} />
-        <TextInput placeholder="Ore: 18:00, 20:30" placeholderTextColor={colors.muted} value={draft.times} onChangeText={setDraftField("times")}
-          style={inputStyle} />
+        <TextInput placeholder="Proiecții: 18:00/10, 20:30/7/3D" placeholderTextColor={colors.muted} value={draft.shows} onChangeText={setDraftField("shows")}
+          autoCapitalize="characters" style={inputStyle} />
+        <Text style={{ color: colors.muted, fontSize: 12, marginTop: 6 }}>ora/sala/format · sălile 1–4 mici, 5–7 mari (2D sau 3D), 8–9 4DX, 10 IMAX, 11 VIP</Text>
         <View style={{ height: 12 }} />
         <Button testID="add-movie" title={busy ? "Se salvează..." : "Adaugă filmul"} onPress={addMovie} disabled={busy || !draft.title.trim()} />
       </Card>

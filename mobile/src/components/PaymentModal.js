@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Modal, Platform, ScrollView, TextInput, View } from "react-native";
 import { Text } from "./T";
 import { useApp } from "../context/AppContext";
-import { computeDiscount, isKnownPromo } from "../lib/pricing";
+import { isKnownPromo, priceOrder } from "../lib/catalog";
 import { validatePaymentForm } from "../lib/validation";
 import { Button } from "./ui";
 import { FONTS } from "../theme";
@@ -19,7 +19,9 @@ function formatRemaining(ms) {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 }
 
-export default function PaymentModal({ visible, ticketsTotal, snacksTotal, onClose, onConfirm, expiresAt, onExpire, stripe }) {
+export default function PaymentModal({
+  visible, details = [], ticketsTotal, snacksTotal, member = null, wheelPercent = 0, onClose, onConfirm, expiresAt, onExpire, stripe
+}) {
   const { colors } = useApp();
   const [now, setNow] = useState(Date.now());
 
@@ -34,7 +36,10 @@ export default function PaymentModal({ visible, ticketsTotal, snacksTotal, onClo
   useEffect(() => {
     if (visible && remaining === 0 && !submitting.current) onExpire?.();
   }, [visible, remaining, onExpire]);
-  const [form, setForm] = useState(EMPTY_FORM);
+  const [form, setForm] = useState(() => ({ ...EMPTY_FORM, email: member?.email || "" }));
+  useEffect(() => {
+    if (visible && member?.email) setForm((prev) => (prev.email ? prev : { ...prev, email: member.email }));
+  }, [visible, member?.email]);
   const [errors, setErrors] = useState({});
   const [promoInput, setPromoInput] = useState("");
   const [promo, setPromo] = useState(null);
@@ -42,13 +47,13 @@ export default function PaymentModal({ visible, ticketsTotal, snacksTotal, onClo
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
 
-  const discount = computeDiscount(promo, ticketsTotal, snacksTotal);
-  const finalTotal = Math.max(0, Number((ticketsTotal + snacksTotal - discount).toFixed(2)));
+  const price = priceOrder({ ticketsTotal, snacksTotal, tier: member?.tier, wheelPercent, promo: promo || "" });
+  const finalTotal = price.total;
 
   const setField = (key) => (value) => setForm((prev) => ({ ...prev, [key]: value }));
 
   function close() {
-    setForm(EMPTY_FORM);
+    setForm({ ...EMPTY_FORM, email: member?.email || "" });
     setErrors({});
     setPromoInput("");
     setPromo(null);
@@ -63,7 +68,9 @@ export default function PaymentModal({ visible, ticketsTotal, snacksTotal, onClo
     setPromo(code);
     setPromoNote({
       ok: true,
-      text: `Cod aplicat: -${computeDiscount(code, ticketsTotal, snacksTotal).toFixed(2)} RON`
+      text: wheelPercent
+        ? `Codul ${code} este activ. Nu se cumulează cu reducerea de la roată, care îți rămâne pentru altă comandă de azi.`
+        : `Codul ${code} este activ.`
     });
   }
 
@@ -77,16 +84,25 @@ export default function PaymentModal({ visible, ticketsTotal, snacksTotal, onClo
     setBusy(true);
     try {
       if (!stripe) await new Promise((resolve) => setTimeout(resolve, 1000));
-      await onConfirm({ email: form.email.trim(), finalTotal, promo });
-      setForm(EMPTY_FORM);
+      await onConfirm({ email: form.email.trim(), finalTotal, promo: promo || "", usesWheel: price.wheelDiscount > 0, points: price.points });
+      setForm({ ...EMPTY_FORM, email: member?.email || "" });
       setPromo(null);
       setPromoInput("");
       setPromoNote(null);
+    } catch (err) {
+      setErrors({ submit: err?.message || "Plata nu a putut fi finalizată. Încearcă din nou." });
     } finally {
       submitting.current = false;
       setBusy(false);
     }
   }
+
+  const line = (label, value, color = colors.text) => (
+    <View key={label} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 3 }}>
+      <Text style={{ color: colors.muted, fontSize: 13, flex: 1, paddingRight: 10 }}>{label}</Text>
+      <Text style={{ color, fontSize: 13, fontWeight: "700", flexShrink: 1, textAlign: "right" }}>{value}</Text>
+    </View>
+  );
 
   const inputStyle = {
     borderWidth: 1, borderColor: colors.chipBorder, borderRadius: 8, padding: 13,
@@ -127,6 +143,16 @@ export default function PaymentModal({ visible, ticketsTotal, snacksTotal, onClo
               ⏱ Locurile sunt rezervate pentru tine încă {formatRemaining(remaining)}
             </Text>
           ) : null}
+          <View style={{ marginTop: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12 }}>
+            {details.map(([label, value]) => line(label, value))}
+            <View style={{ height: 6 }} />
+            {line("Bilete", `${ticketsTotal} RON`)}
+            {line("Snack bar", `${snacksTotal} RON`)}
+            {price.ticketDiscount > 0 ? line(`Card nivel ${member.tier.level} (−${member.tier.ticketPercent}% la bilete)`, `−${price.ticketDiscount} RON`, colors.ok) : null}
+            {price.snackDiscount > 0 ? line(`Card nivel ${member.tier.level} (−${member.tier.snackPercent}% la snack bar)`, `−${price.snackDiscount} RON`, colors.ok) : null}
+            {price.wheelDiscount > 0 ? line(`Roata Norocului (−${wheelPercent}%)`, `−${price.wheelDiscount} RON`, colors.ok) : null}
+            {price.promoDiscount > 0 ? line(`Cod ${promo}`, `−${price.promoDiscount} RON`, colors.ok) : null}
+          </View>
           {field("email", "Email", { props: { keyboardType: "email-address" } })}
           {stripe ? (
             <Text style={{ color: colors.muted, marginTop: 10, fontSize: 13 }}>
@@ -166,9 +192,13 @@ export default function PaymentModal({ visible, ticketsTotal, snacksTotal, onClo
           </View>
           {promoNote ? <Text style={{ color: promoNote.ok ? colors.ok : colors.bad, marginTop: 6 }}>{promoNote.text}</Text> : null}
 
-          <Text style={{ color: colors.accent, fontSize: 26, fontFamily: FONTS.heading, marginVertical: 14 }}>
+          <Text testID="pay-total" style={{ color: colors.accent, fontSize: 26, fontFamily: FONTS.heading, marginTop: 14 }}>
             Total: {finalTotal.toFixed(2)} RON
           </Text>
+          <Text style={{ color: colors.muted, fontSize: 12, marginBottom: 14 }}>
+            {member ? `Primești ${price.points} puncte pe cardul de membru.` : `Cu un cont ai fi primit ${price.points} puncte și reducere la snack bar.`}
+          </Text>
+          {errors.submit ? <Text style={{ color: colors.bad, marginBottom: 10 }}>{errors.submit}</Text> : null}
           <Button testID="pay-submit" title={busy ? "Se procesează..." : stripe ? "Plătește cu cardul" : "Plătește"} onPress={submit} disabled={busy} />
           <View style={{ height: 10 }} />
           <Button title="Anulează" kind="outline" onPress={close} disabled={busy} />

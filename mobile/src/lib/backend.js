@@ -38,11 +38,13 @@ export function serverTicketToLocal(ticket, sig, extra = {}) {
     id: ticket.id,
     movieTitle: ticket.movieTitle,
     format: ticket.format,
+    hall: ticket.hall ?? null,
     date: ticket.date,
     time: ticket.time,
     seats: ticket.seats,
     snacksText: ticket.snacksText || "Fără snacks-uri",
     price: ticket.price,
+    points: ticket.points ?? 0,
     email: "",
     createdAt: ticket.createdAt,
     qrValue: buildTicketQrValue(fields, sig),
@@ -57,13 +59,26 @@ export async function fetchSlotSeats(slotKey) {
   return res.ok && Array.isArray(res.data.seats) ? res.data.seats : [];
 }
 
+const ORDER_PROBLEMS = {
+  reward_unavailable: "reward",
+  price_changed: "price_changed",
+  show_closed: "show_closed",
+  hold_expired: "hold_expired"
+};
+
+function orderProblem(res) {
+  const known = ORDER_PROBLEMS[res.data?.error];
+  if (known) return { status: known };
+  if (res.status === 409) return { status: "conflict", seats: res.data.seats || [] };
+  if (res.status === 402) return { status: "payment_required" };
+  return { status: "error" };
+}
+
 export async function createRemoteTicket(payload, token) {
   const res = await request("/tickets", { method: "POST", body: payload, token });
   if (res.offline) return { status: "offline" };
   if (res.status === 201) return { status: "created", ticket: res.data.ticket };
-  if (res.status === 409) return { status: "conflict", seats: res.data.seats || [] };
-  if (res.status === 402) return { status: "payment_required" };
-  return { status: "error" };
+  return orderProblem(res);
 }
 
 export async function fetchConfig() {
@@ -71,17 +86,27 @@ export async function fetchConfig() {
   return res.ok ? res.data : { stripe: false };
 }
 
-export async function fetchMovies() {
-  const res = await request("/movies");
+export async function fetchProgram() {
+  const res = await request("/program");
   return res.ok && Array.isArray(res.data.movies) && res.data.movies.length > 0 ? res.data.movies : null;
+}
+
+export async function fetchLoyalty(token) {
+  const res = await request("/me/loyalty", { token });
+  return res.ok ? res.data : null;
+}
+
+export async function spinWheelRemote(deviceId, token) {
+  const res = await request("/wheel/spin", { method: "POST", body: { deviceId }, token });
+  if (res.offline) return { status: "offline" };
+  return res.ok ? { status: "ok", ...res.data } : { status: "error" };
 }
 
 export async function createHold(slotKey, seats) {
   const res = await request("/holds", { method: "POST", body: { slotKey, seats } });
   if (res.offline) return { status: "offline" };
   if (res.status === 201) return { status: "ok", holdId: res.data.holdId, expiresAt: Date.parse(res.data.expiresAt) };
-  if (res.status === 409) return { status: "conflict", seats: res.data.seats || [] };
-  return { status: "error" };
+  return orderProblem(res);
 }
 
 export function releaseHold(holdId) {
@@ -93,8 +118,7 @@ export async function startCheckout(payload, token) {
   if (res.offline) return { status: "offline" };
   if (res.status === 201 && res.data.ticket) return { status: "created", ticket: res.data.ticket };
   if (res.status === 201) return { status: "redirect", url: res.data.url, sessionId: res.data.sessionId };
-  if (res.status === 409) return { status: "conflict", seats: res.data.seats || [] };
-  return { status: "error" };
+  return orderProblem(res);
 }
 
 export async function confirmCheckout(sessionId) {
@@ -151,7 +175,7 @@ export async function fetchAdminData(token) {
 export async function saveMovie(token, movie, id) {
   const res = await request(id ? `/admin/movies/${id}` : "/admin/movies", { method: id ? "PUT" : "POST", body: movie, token });
   if (res.ok) return { status: "ok", movie: res.data.movie };
-  return { status: "error", error: res.data?.error || (res.offline ? "offline" : "server_error") };
+  return { status: "error", error: res.data?.error || (res.offline ? "offline" : "server_error"), details: res.data };
 }
 
 export async function fetchRemoteTicket(id) {

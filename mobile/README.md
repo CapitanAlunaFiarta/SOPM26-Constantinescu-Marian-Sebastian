@@ -1,7 +1,7 @@
 # Cinema NIII7 — aplicația mobilă (Expo / React Native)
 
-Aplicația telefonului pentru Cinema NIII7 Brașov: program, rezervare locuri, snacks, plată simulată, bilet cu QR și scanner de bilete.
-Logica de bilete (ID, semnătura QR, locuri ocupate, reduceri) este aceeași cu cea din versiunea web, deci un bilet cumpărat pe PC se poate valida cu scannerul din aplicație.
+Aplicația telefonului pentru Cinema NIII7 Brașov: același program ca site-ul (14 filme în 11 săli), rezervare în 3 pași (locuri, snack bar, plată), AI care alege locurile ideale, unghiul de vizionare, card de membru, Roata Norocului, bilet cu QR și scanner de bilete.
+Sălile, prețurile, meniurile, nivelurile cardului și AI-ul vin din același fișier ca la site și server (`backend/supabase/functions/cinema-api/catalog.js`), iar programul de rezervă din `src/data/moviesData.js`; `metro.config.js` le face vizibile pentru Expo.
 
 ## Pornire
 
@@ -24,7 +24,10 @@ Teste: `npm test`.
 | Salvare bilet în galerie | Capturează cardul biletului (cu QR) ca imagine PNG și o salvează în galeria telefonului. |
 | Scanner de bilete | Camera citește codul QR și întreabă serverul: **BILET VALID**, **BILET DEJA FOLOSIT** sau **BILET INVALID**, cu motivul. Nu depinde de adresa IP a calculatorului. Acceptă și linkurile `.../validare?...` generate de site. Biletele vechi, cu sumă de control locală, se verifică fără server. |
 | Mod personal la intrare | Pornești „Mod personal la intrare” în scanner și introduci PIN-ul de 6 cifre: fiecare scanare valabilă marchează biletul ca folosit, iar a doua scanare a aceluiași bilet arată „DEJA FOLOSIT”. PIN-ul se schimbă din baza de date (vezi `backend/README.md`). |
-| Rezervare temporară a locurilor | Când apeși „Continuă la plată”, locurile se blochează pe server 5 minute, iar fereastra de plată arată cronometrul. Dacă le-a luat altcineva între timp, afli înainte să plătești. La anulare sau la expirare se eliberează. |
+| Rezervare în 3 pași | Alegi ziua, sala și ora (IMAX 48, 4DX 52, 3D 36, 2D 30, VIP 60 RON), apoi locurile pe harta reală a sălii, snack bar-ul (meniuri, mărimi, gusturi; la VIP doar extra) și plata. |
+| AI și unghi de vizionare | „Alege locurile ideale (AI)” caută locuri libere alăturate, pe mijloc, la două treimi din sală. Pentru locul ales, ecranul din previzualizare se rotește și se micșorează, cu distanța, unghiul și cât din privire ocupă ecranul. |
+| Card de membru și roată | Tab-ul Cont arată cardul (nivel, puncte, avantaje). Roata din Program dă 5, 10 sau 15% o dată pe zi; premiul îl alege serverul. |
+| Rezervare temporară a locurilor | Când treci la plată, locurile se blochează pe server 5 minute, iar fereastra de plată arată cronometrul. Dacă le-a luat altcineva între timp, afli înainte să plătești. La anulare sau la expirare se eliberează. |
 | Conturi | Tab-ul **Cont**: înregistrare și autentificare. Biletele cumpărate din cont apar automat pe orice telefon și pe site. |
 | Panou administrator | În tab-ul Cont introduci PIN-ul personalului și contul devine administrator. Apoi „Panou administrator” arată vânzările, încasările și biletele folosite, și permite adăugarea filmelor, schimbarea orelor și scoaterea lor din program. Filmele vin din baza de date. |
 | Plată Stripe (test) | Când serverul are cheia Stripe, „Plătește cu cardul” deschide pagina Stripe. Card de test: 4242 4242 4242 4242, orice dată viitoare, orice CVC. După plată revii în aplicație și biletul se emite. Fără cheie, plata rămâne simulată. |
@@ -35,8 +38,8 @@ Permisiunile (notificări, calendar, galerie, cameră) se cer abia când folose�
 ## Structură
 
 - `src/app/` — ecrane (Expo Router): Program, Biletele mele, Scanner, Cont, Rezervare, Bilet, Admin, Plată.
-- `src/lib/` — logica: `tickets.js` (ID, semnătură, QR), `reminders.js`, `calendar.js`, `gallery.js`, `pricing.js`, `dates.js`, `validation.js`, `movies.js`.
-- `src/components/` — hartă de locuri, fereastră de plată, card de bilet.
+- `src/lib/` — logica: `catalog.js` și `movies.js` (reexportă regulile și programul comune), `cart.js`, `tickets.js` (ID, semnătură, QR), `reminders.js`, `calendar.js`, `gallery.js`, `dates.js`, `validation.js`.
+- `src/components/` — hartă de locuri, unghi de vizionare, snack bar, roată, fereastră de plată, card de bilet.
 - `src/__tests__/` — teste pentru logică și pentru ecranele de rezervare, bilet și scanner.
 
 ## Limitări cunoscute

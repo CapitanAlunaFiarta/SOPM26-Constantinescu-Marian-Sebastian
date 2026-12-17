@@ -1,9 +1,8 @@
+import { hallCapacity } from "./catalog";
+
 const SIGNATURE_SALT = "CINEMA-NIII7-BRASOV-2026";
 
-export const SEAT_ROWS = 7;
-export const SEAT_COLS = 12;
-export const MAX_SEATS_PER_ORDER = 8;
-export const PROTECTED_SEATS = ["R4L6", "R4L7"];
+export { MAX_SEATS_PER_ORDER } from "./catalog";
 
 export function hashString(input, seed = 0) {
   let h1 = 0xdeadbeef ^ seed;
@@ -34,20 +33,17 @@ export function seatSortKey(seatId) {
   return match ? Number(match[1]) * 100 + Number(match[2]) : Number.MAX_SAFE_INTEGER;
 }
 
-export function generateOccupiedSeats(slotKey) {
+export function generateOccupiedSeats(slotKey, hall) {
   const random = createSeededRandom(hashString(slotKey));
-  const candidates = [];
-  for (let r = 1; r <= SEAT_ROWS; r++) {
-    for (let c = 1; c <= SEAT_COLS; c++) {
-      const id = `R${r}L${c}`;
-      if (!PROTECTED_SEATS.includes(id)) candidates.push(id);
-    }
-  }
+  const candidates = hall.layout.flatMap(({ row, blocks }) =>
+    blocks.filter((b) => !b.wheelchair).flatMap((b) => b.seats.map((s) => `R${row}L${s.number}`))
+  );
   for (let i = candidates.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));
     [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
   }
-  const count = 10 + Math.floor(random() * 9);
+  const capacity = hallCapacity(hall);
+  const count = Math.floor(capacity * 0.12) + Math.floor(random() * capacity * 0.107);
   return candidates.slice(0, count).sort((a, b) => seatSortKey(a) - seatSortKey(b));
 }
 

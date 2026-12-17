@@ -2,8 +2,10 @@ import {
   buildTicketQrValue, createTicketId, generateOccupiedSeats, parseTicketQr, verifyTicketQr
 } from "../lib/tickets";
 import { planReminder } from "../lib/reminders";
-import { buildFutureDates, parseRomanianDateTime } from "../lib/dates";
-import { computeDiscount, computeSnacksTotal, describeSnacks } from "../lib/pricing";
+import { dayLabel, parseRomanianDateTime } from "../lib/dates";
+import { HALLS, bestSeats, dateLabel, priceOrder, resolveCart, cartTotal, describeCart, LOYALTY_TIERS } from "../lib/catalog";
+import { MOVIES_DATA } from "../lib/movies";
+import { addToCart, changeQty } from "../lib/cart";
 import { validatePaymentForm } from "../lib/validation";
 
 jest.mock("expo-notifications", () => ({}));
@@ -49,12 +51,20 @@ describe("QR bilet", () => {
 });
 
 describe("locuri și id", () => {
-  test("locurile ocupate sunt deterministe și nu ating locurile protejate", () => {
-    const a = generateOccupiedSeats("1_IMAX_x_19:00");
-    expect(a).toEqual(generateOccupiedSeats("1_IMAX_x_19:00"));
-    expect(a).not.toContain("R4L6");
-    expect(a).not.toContain("R4L7");
-    expect(a.length).toBeGreaterThanOrEqual(10);
+  test("locurile ocupate sunt deterministe, din sala reală, fără spațiul pentru fotoliu rulant", () => {
+    const key = "m11_h11_2026-12-17_20:00";
+    const a = generateOccupiedSeats(key, HALLS[11]);
+    expect(a).toEqual(generateOccupiedSeats(key, HALLS[11]));
+    expect(a).not.toContain("R1L6");
+    expect(a.length).toBeGreaterThanOrEqual(4);
+    expect(generateOccupiedSeats("m11_h10_2026-12-17_17:15", HALLS[10]).length).toBeGreaterThan(40);
+  });
+
+  test("AI-ul ocolește locurile ocupate", () => {
+    const taken = generateOccupiedSeats("m11_h10_2026-12-17_17:15", HALLS[10]);
+    const seats = bestSeats(HALLS[10], taken, 3);
+    expect(seats).toHaveLength(3);
+    expect(seats.some((s) => taken.includes(s))).toBe(false);
   });
 
   test("id-ul are formatul așteptat", () => {
@@ -90,25 +100,34 @@ describe("date", () => {
     expect(endDate.getTime() - startDate.getTime()).toBe(150 * 60 * 1000);
   });
 
-  test("buildFutureDates dă 4 zile următoare care se pot parsa înapoi", () => {
-    const dates = buildFutureDates(new Date(2026, 11, 3));
-    expect(dates).toHaveLength(4);
-    expect(dates[0]).toBe("Vineri, 4 Decembrie 2026");
-    expect(parseRomanianDateTime(dates[3], "12:00").startDate).toEqual(new Date(2026, 11, 7, 12, 0));
+  test("data biletului se poate citi înapoi pentru calendar și memento", () => {
+    expect(dateLabel("2026-12-18")).toBe("Vineri, 18 Decembrie 2026");
+    expect(parseRomanianDateTime(dateLabel("2026-12-18"), "17:15").startDate).toEqual(new Date(2026, 11, 18, 17, 15));
+  });
+
+  test("zilele din program", () => {
+    expect(dayLabel("2026-12-17", "2026-12-17")).toBe("Azi");
+    expect(dayLabel("2026-12-18", "2026-12-17")).toBe("Mâine");
+    expect(dayLabel("2026-12-19", "2026-12-17")).toBe("Sâm 19");
   });
 });
 
 describe("prețuri și plată", () => {
-  test("reduceri", () => {
-    expect(computeDiscount("STUDENT20", 100, 50)).toBe(30);
-    expect(computeDiscount("FREEVIP2", 200, 0)).toBe(150);
-    expect(computeDiscount(null, 100, 0)).toBe(0);
+  test("aplicația folosește același program și aceleași prețuri ca site-ul", () => {
+    expect(MOVIES_DATA).toHaveLength(14);
+    expect(priceOrder({ ticketsTotal: 96, snacksTotal: 54 }).total).toBe(150);
+    expect(priceOrder({ ticketsTotal: 96, snacksTotal: 54, promo: "STUDENT20" }).total).toBe(120);
+    expect(priceOrder({ ticketsTotal: 96, snacksTotal: 54, tier: LOYALTY_TIERS[2] }).total).toBe(126.9);
   });
 
-  test("snacks", () => {
-    const snacks = { popcorn: 1, nachos: 2, soda: 0 };
-    expect(computeSnacksTotal(snacks)).toBe(25 + 44);
-    expect(describeSnacks(snacks)).toBe("Snacks: 1x Popcorn, 2x Nachos");
+  test("coșul de la snack bar", () => {
+    let cart = addToCart([], { type: "menu", id: "duo", picks: ["Cu unt", "Pepsi", "7UP"] });
+    cart = addToCart(cart, { type: "menu", id: "duo", picks: ["Cu unt", "Pepsi", "7UP"] });
+    cart = addToCart(cart, { type: "extra", id: "mms" });
+    expect(cart).toHaveLength(2);
+    expect(cartTotal(resolveCart(cart))).toBe(54 * 2 + 15);
+    cart = changeQty(cart, "extra|mms", -1);
+    expect(describeCart(resolveCart(cart))).toBe("Snacks: 2x Meniu Duo (popcorn mare cu unt, Pepsi mare, 7UP mare)");
   });
 
   test("validarea plății respinge date greșite", () => {

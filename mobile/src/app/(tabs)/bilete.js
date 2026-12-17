@@ -76,7 +76,7 @@ export default function MyTicketsScreen() {
         <Card style={{ borderLeftWidth: 4, borderLeftColor: colors.accent }}>
           <Pressable accessibilityRole="button" onPress={() => router.push(`/bilet/${item.id}`)}>
             <Text style={{ color: colors.text, fontSize: 22, fontFamily: FONTS.heading, textTransform: "uppercase" }}>{item.movieTitle}</Text>
-            <Text style={{ color: colors.accent, marginTop: 2, fontWeight: "700" }}>{item.format} • {item.date} • {item.time}</Text>
+            <Text style={{ color: colors.accent, marginTop: 2, fontWeight: "700" }}>{item.format}{item.hall ? ` · Sala ${item.hall}` : ""} • {item.date} • {item.time}</Text>
             <Text style={{ color: colors.muted, marginTop: 4 }}>Locuri: {item.seats}</Text>
             <Text style={{ color: colors.muted, marginTop: 2 }}>{item.id}</Text>
           </Pressable>

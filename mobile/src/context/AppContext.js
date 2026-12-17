@@ -3,13 +3,21 @@ import { generateOccupiedSeats, mergeSeatLists } from "../lib/tickets";
 import { cancelTicketReminder, scheduleTicketReminder } from "../lib/reminders";
 import { loadJson, saveJson } from "../lib/storage";
 import { PALETTES } from "../theme";
-import { MOVIES_DATA } from "../lib/movies";
-import { authRequest, fetchConfig, fetchMovies, fetchMyTickets, refreshSession, serverTicketToLocal } from "../lib/backend";
+import { MOVIES_DATA, normalizeMovie } from "../lib/movies";
+import { MAX_DAYS_AHEAD, addDays, cinemaNow, tierFor } from "../lib/catalog";
+import {
+  authRequest, fetchConfig, fetchLoyalty, fetchMyTickets, fetchProgram, refreshSession, serverTicketToLocal, spinWheelRemote
+} from "../lib/backend";
 
 const TICKETS_KEY = "cinema_tickets";
 const SLOTS_KEY = "cinema_occupied_slots";
 const THEME_KEY = "cinema_theme";
 const SESSION_KEY = "cinema_session";
+const WHEEL_KEY = "cinema_wheel";
+const DEVICE_KEY = "cinema_device";
+const isWheelSpin = (v) => v === null || (v && typeof v.day === "string" && typeof v.percent === "number");
+const isDeviceId = (v) => typeof v === "string" && /^[0-9a-f]{24}$/.test(v);
+const randomDeviceId = () => Array.from({ length: 24 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
 const isSession = (v) => v === null || (v && typeof v.accessToken === "string" && typeof v.refreshToken === "string" && v.user);
 
 const isTicketList = (v) =>
@@ -28,6 +36,11 @@ export function AppProvider({ children }) {
   const [session, setSession] = useState(null);
   const [movies, setMovies] = useState(MOVIES_DATA);
   const [stripeEnabled, setStripeEnabled] = useState(false);
+  const [now, setNow] = useState(() => cinemaNow());
+  const [pickedDate, setShowDate] = useState("");
+  const [loyalty, setLoyalty] = useState(null);
+  const [wheelSpin, setWheelSpin] = useState(null);
+  const [deviceId, setDeviceId] = useState(randomDeviceId);
 
   useEffect(() => {
     let cancelled = false;
@@ -35,17 +48,21 @@ export function AppProvider({ children }) {
       loadJson(TICKETS_KEY, [], isTicketList),
       loadJson(SLOTS_KEY, {}, isSlotMap),
       loadJson(THEME_KEY, "dark", isTheme),
-      loadJson(SESSION_KEY, null, isSession)
-    ]).then(([t, s, th, se]) => {
+      loadJson(SESSION_KEY, null, isSession),
+      loadJson(WHEEL_KEY, null, isWheelSpin),
+      loadJson(DEVICE_KEY, null, isDeviceId)
+    ]).then(([t, s, th, se, wh, dev]) => {
       if (cancelled) return;
       setTickets(t);
       setSlots(s);
       setThemeName(th);
       setSession(se);
+      setWheelSpin(wh);
+      if (dev) setDeviceId(dev);
       setReady(true);
     });
-    fetchMovies().then((list) => {
-      if (!cancelled && list) setMovies(list);
+    fetchProgram().then((list) => {
+      if (!cancelled && list) setMovies(list.map(normalizeMovie));
     });
     fetchConfig().then((cfg) => {
       if (!cancelled) setStripeEnabled(Boolean(cfg.stripe));
@@ -67,6 +84,19 @@ export function AppProvider({ children }) {
   useEffect(() => {
     if (ready) saveJson(SESSION_KEY, session);
   }, [ready, session]);
+  useEffect(() => {
+    if (ready) saveJson(WHEEL_KEY, wheelSpin);
+  }, [ready, wheelSpin]);
+  useEffect(() => {
+    if (ready) saveJson(DEVICE_KEY, deviceId);
+  }, [ready, deviceId]);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(cinemaNow()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const showDate = pickedDate >= now.today && pickedDate <= addDays(now.today, MAX_DAYS_AHEAD) ? pickedDate : now.today;
 
   const getToken = useCallback(async () => {
     if (!session) return null;
@@ -93,12 +123,12 @@ export function AppProvider({ children }) {
   }, []);
 
   const reloadMovies = useCallback(async () => {
-    const list = await fetchMovies();
-    if (list) setMovies(list);
+    const list = await fetchProgram();
+    if (list) setMovies(list.map(normalizeMovie));
   }, []);
 
   const getOccupiedForSlot = useCallback(
-    (slotKey) => mergeSeatLists(generateOccupiedSeats(slotKey), slots[slotKey] || []),
+    (slotKey, hall) => mergeSeatLists(generateOccupiedSeats(slotKey, hall), slots[slotKey] || []),
     [slots]
   );
 
@@ -132,10 +162,39 @@ export function AppProvider({ children }) {
     return missing.length;
   }, [getToken, tickets, addTicketFromServer]);
 
+  const refreshLoyalty = useCallback(async () => {
+    const token = await getToken();
+    setLoyalty(token ? await fetchLoyalty(token) : null);
+  }, [getToken]);
+
   const sessionUserId = session?.user?.id;
   useEffect(() => {
-    if (ready && sessionUserId) syncAccountTickets();
+    if (ready && sessionUserId) {
+      syncAccountTickets();
+      refreshLoyalty();
+    } else {
+      setLoyalty(null);
+    }
   }, [ready, sessionUserId]);
+
+  const member = useMemo(() => {
+    if (!session) return null;
+    const points = loyalty ? loyalty.points : tickets.reduce((sum, t) => sum + (Number(t.points) || 0), 0);
+    return { name: loyalty?.name || session.user.name || session.user.email, email: session.user.email, points, tier: tierFor(points) };
+  }, [session, loyalty, tickets]);
+
+  const wheelToday = wheelSpin && wheelSpin.day === now.today ? wheelSpin : null;
+  const wheelReward = wheelToday && !wheelToday.used ? wheelToday : null;
+
+  const spinWheel = useCallback(async () => {
+    if (wheelToday) return { status: "already", percent: wheelToday.percent };
+    const res = await spinWheelRemote(deviceId, await getToken());
+    if (res.status !== "ok") return { status: res.status };
+    setWheelSpin({ day: res.day, percent: res.percent, id: res.id, used: res.used });
+    return { status: res.already ? "already" : "ok", percent: res.percent };
+  }, [wheelToday, deviceId, getToken]);
+
+  const consumeWheel = useCallback(() => setWheelSpin((prev) => (prev ? { ...prev, used: true } : prev)), []);
 
   const removeTicket = useCallback(
     (id) => {
@@ -153,10 +212,12 @@ export function AppProvider({ children }) {
       ready, tickets, colors: PALETTES[themeName], toggleTheme,
       getOccupiedForSlot, recordBooking, updateTicket, removeTicket, addTicketFromServer,
       session, getToken, authenticate, logout, updateSessionUser, syncAccountTickets,
-      movies, reloadMovies, stripeEnabled
+      movies, reloadMovies, stripeEnabled, now, showDate, setShowDate,
+      member, refreshLoyalty, wheelToday, wheelReward, spinWheel, consumeWheel
     }),
     [ready, tickets, themeName, toggleTheme, getOccupiedForSlot, recordBooking, updateTicket, removeTicket, addTicketFromServer,
-      session, getToken, authenticate, logout, updateSessionUser, syncAccountTickets, movies, reloadMovies, stripeEnabled]
+      session, getToken, authenticate, logout, updateSessionUser, syncAccountTickets, movies, reloadMovies, stripeEnabled,
+      now, showDate, member, refreshLoyalty, wheelToday, wheelReward, spinWheel, consumeWheel]
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

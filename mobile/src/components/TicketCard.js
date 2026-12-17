@@ -31,7 +31,7 @@ const TicketCard = forwardRef(function TicketCard({ ticket }, ref) {
           {ticket.movieTitle}
         </Text>
         <View style={{ alignSelf: "flex-start", marginTop: 8, backgroundColor: "#ff6600", borderRadius: 4, paddingHorizontal: 10, paddingVertical: 3 }}>
-          <Text style={{ color: "#000000", fontFamily: FONTS.heading, fontSize: 12 }}>{ticket.format} EXPERIENCE</Text>
+          <Text style={{ color: "#000000", fontFamily: FONTS.heading, fontSize: 12 }}>{ticket.hall ? `${ticket.format} · SALA ${ticket.hall}` : `${ticket.format} EXPERIENCE`}</Text>
         </View>
 
         <View style={{ flexDirection: "row", marginTop: 18, gap: 10 }}>

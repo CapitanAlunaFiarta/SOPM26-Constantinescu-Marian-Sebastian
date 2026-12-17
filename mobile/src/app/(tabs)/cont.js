@@ -4,11 +4,13 @@ import { useRouter } from "expo-router";
 import { Text } from "../../components/T";
 import { useApp } from "../../context/AppContext";
 import { claimAdmin } from "../../lib/backend";
+import { LOYALTY_TIERS } from "../../lib/catalog";
+import { LinearGradient } from "expo-linear-gradient";
 import { Button, Card, Chip, SectionTitle, StatusNote, Tag } from "../../components/ui";
 import { FONTS } from "../../theme";
 
 export default function AccountScreen() {
-  const { colors, session, authenticate, logout, syncAccountTickets, getToken, updateSessionUser } = useApp();
+  const { colors, session, authenticate, logout, syncAccountTickets, getToken, updateSessionUser, member } = useApp();
   const router = useRouter();
   const [mode, setMode] = useState("login");
   const [email, setEmail] = useState("");
@@ -64,7 +66,7 @@ export default function AccountScreen() {
         <Card>
           <SectionTitle>{mode === "login" ? "Intră în cont" : "Cont nou"}</SectionTitle>
           <Text style={{ color: colors.muted, lineHeight: 20 }}>
-            Cu un cont, biletele cumpărate apar pe orice telefon și pe site.
+            Cu un cont, biletele cumpărate apar pe orice telefon și pe site, iar cardul de membru îți dă −10% la snack bar de la prima comandă.
           </Text>
           <View style={{ flexDirection: "row", marginTop: 12 }}>
             <Chip label="Autentificare" selected={mode === "login"} onPress={() => setMode("login")} />
@@ -85,6 +87,7 @@ export default function AccountScreen() {
   const { user } = session;
   return (
     <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+      {member ? <MemberCard member={member} /> : null}
       <Card>
         <SectionTitle>Contul tău</SectionTitle>
         <Text testID="account-email" style={{ color: colors.text, fontWeight: "700", fontSize: 16 }}>{user.email}</Text>
@@ -113,5 +116,59 @@ export default function AccountScreen() {
 
       <Button title="Deconectare" kind="danger" onPress={logout} />
     </ScrollView>
+  );
+}
+
+const TIER_LOOK = {
+  black: ["#2a2b30", "#0c0c0f"],
+  silver: ["#c9ccd3", "#6e737c"],
+  gold: ["#f3d58a", "#a8792a"]
+};
+
+function MemberCard({ member }) {
+  const { colors } = useApp();
+  const { tier, points } = member;
+  const dark = tier.id === "black";
+  const ink = dark ? "#ffffff" : "#111111";
+  const progress = tier.nextAt ? Math.min(1, (points - tier.minPoints) / (tier.nextAt - tier.minPoints)) : 1;
+  return (
+    <Card>
+      <SectionTitle>Card de membru</SectionTitle>
+      <LinearGradient testID="member-card" colors={TIER_LOOK[tier.id]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+        style={{ borderRadius: 16, padding: 18, aspectRatio: 1.6, justifyContent: "space-between" }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+          <Text style={{ color: ink, fontFamily: FONTS.black, letterSpacing: 2, fontSize: 12 }}>CINEMA</Text>
+          <Text testID="member-level" style={{ color: ink, fontFamily: FONTS.bodyBold, fontSize: 13 }}>Nivel {tier.level}</Text>
+        </View>
+        <Text style={{ color: ink, fontFamily: FONTS.heading, fontSize: 52, letterSpacing: 2 }}>
+          N<Text style={{ color: colors.accent, fontFamily: FONTS.heading, fontSize: 52 }}>III</Text>7
+        </Text>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end" }}>
+          <View style={{ flex: 1 }}>
+            <Text numberOfLines={1} style={{ color: ink, fontFamily: FONTS.bodyBold, fontSize: 15 }}>{member.name}</Text>
+            <Text style={{ color: ink, fontSize: 11, opacity: 0.8 }}>
+              −{tier.snackPercent}% snack bar{tier.freeRefill ? " · refill gratuit" : ""}{tier.ticketPercent ? ` · −${tier.ticketPercent}% bilete` : ""}
+            </Text>
+          </View>
+          <Text testID="member-points" style={{ color: ink, fontFamily: FONTS.heading, fontSize: 22 }}>{points} <Text style={{ color: ink, fontSize: 12 }}>puncte</Text></Text>
+        </View>
+      </LinearGradient>
+      <View style={{ height: 6, backgroundColor: colors.elevated, borderRadius: 3, marginTop: 14, overflow: "hidden" }}>
+        <View style={{ width: `${progress * 100}%`, height: 6, backgroundColor: colors.accent }} />
+      </View>
+      <Text style={{ color: colors.muted, fontSize: 12, marginTop: 6 }}>
+        {tier.nextAt ? `Încă ${tier.nextAt - points} puncte până la nivelul ${tier.level + 1}.` : "Ai atins cel mai înalt nivel."} Primești un punct la fiecare leu plătit.
+      </Text>
+      <View style={{ marginTop: 12, borderTopWidth: 1, borderTopColor: colors.border }}>
+        {LOYALTY_TIERS.map((t) => (
+          <View key={t.id} style={{ flexDirection: "row", paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: colors.border, opacity: t.level === tier.level ? 1 : 0.6 }}>
+            <Text style={{ color: t.level === tier.level ? colors.accent : colors.text, fontWeight: "800", width: 70 }}>Nivel {t.level}</Text>
+            <Text style={{ color: colors.muted, fontSize: 12, flex: 1 }}>
+              de la {t.minPoints} p · −{t.snackPercent}% snack bar{t.freeRefill ? " · refill" : ""}{t.ticketPercent ? ` · −${t.ticketPercent}% bilete` : ""}
+            </Text>
+          </View>
+        ))}
+      </View>
+    </Card>
   );
 }

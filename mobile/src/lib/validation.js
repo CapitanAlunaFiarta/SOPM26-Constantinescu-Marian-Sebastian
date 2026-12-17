@@ -30,14 +30,3 @@ export function validatePaymentForm({ email, cardName, cardNumber, cardExpiry, c
   }
   return errors;
 }
-
-export function getSeatMeta(rowIndex, format = "IMAX") {
-  const surcharge = format === "4DX" ? 10 : format === "VIP" ? 15 : 0;
-  if (rowIndex < 2) {
-    return { type: "standard", label: "Standard", price: 30 + surcharge };
-  }
-  if (rowIndex < 5) {
-    return { type: "premium", label: "Premium", price: 45 + surcharge };
-  }
-  return { type: "vip", label: "VIP Ultra", price: 60 + surcharge };
-}

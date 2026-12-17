@@ -1,23 +1,11 @@
+import { DAYS_RO, addDays } from "./catalog";
+
 const MONTHS_RO = [
   "Ianuarie", "Februarie", "Martie", "Aprilie", "Mai", "Iunie",
   "Iulie", "August", "Septembrie", "Octombrie", "Noiembrie", "Decembrie"
 ];
-const DAYS_RO = ["Duminică", "Luni", "Marți", "Miercuri", "Joi", "Vineri", "Sâmbătă"];
 
 export const SHOW_DURATION_MINUTES = 150;
-
-export function buildFutureDates(refDate = new Date()) {
-  const base = refDate instanceof Date && !Number.isNaN(refDate.getTime()) ? refDate : new Date();
-  const dates = [];
-  for (let i = 1; i <= 4; i++) {
-    const future = new Date(base);
-    future.setDate(base.getDate() + i);
-    dates.push(
-      `${DAYS_RO[future.getDay()]}, ${future.getDate()} ${MONTHS_RO[future.getMonth()]} ${future.getFullYear()}`
-    );
-  }
-  return dates;
-}
 
 const MONTH_INDEX = Object.fromEntries(MONTHS_RO.map((name, i) => [name.toLowerCase(), i]));
 
@@ -32,4 +20,11 @@ export function parseRomanianDateTime(dateStr, timeStr, now = new Date()) {
   const startDate = new Date(year, month, day, hours, minutes);
   const endDate = new Date(startDate.getTime() + SHOW_DURATION_MINUTES * 60 * 1000);
   return { startDate, endDate };
+}
+
+export function dayLabel(iso, today) {
+  if (iso === today) return "Azi";
+  if (iso === addDays(today, 1)) return "Mâine";
+  const d = new Date(`${iso}T00:00:00Z`);
+  return `${DAYS_RO[d.getUTCDay()].slice(0, 3)} ${d.getUTCDate()}`;
 }
